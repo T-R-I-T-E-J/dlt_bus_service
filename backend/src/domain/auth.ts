@@ -129,6 +129,16 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
   validateSignup(input);
   const email = input.email.trim().toLowerCase();
   const studentId = input.studentId?.trim() || null;
+  /* Refuse a taken email or student ID BEFORE the expensive Argon2 work, so a
+   * flood of duplicate sign-ups costs a cheap indexed read each. The checks are
+   * repeated inside the transaction (and backed by unique constraints), which
+   * is what actually decides a race between two simultaneous sign-ups. */
+  const { rows: [taken] } = await query(
+    `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1) AS email,
+            EXISTS (SELECT 1 FROM student_profiles WHERE $2::text IS NOT NULL AND upper(student_id) = upper($2)) AS sid`,
+    [email, studentId]);
+  if (taken.email) throw new AppError('CONFLICT', 'An account already exists for that email');
+  if (taken.sid) throw new AppError('CONFLICT', 'That student ID is already attached to an account');
   const passwordHash = await hashPassword(input.password);
 
   return tx(async (c) => {
