@@ -45,6 +45,8 @@ const inlineHashes = new Set();
 for (const file of files) {
   let contents = await readFile(join(repo, file), 'utf8');
   if (/\.(html|xml|txt)$/.test(file)) {
+    // Vercel injects these endpoints; they do not exist on the VPS.
+    contents = contents.replace(/<script\b[^>]*src=["']\/_vercel\/[^"']+["'][^>]*>\s*<\/script>\s*/g, '');
     contents = contents.replace(/https:\/\/(?:www\.)?(?:dltservices\.tech|webtesters\.site|dlt\.example\.com)/g,
       `https://${options.domain}`);
   }

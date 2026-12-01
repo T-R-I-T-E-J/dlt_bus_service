@@ -28,4 +28,5 @@ tc.txt
 dist/
 build/
 
+.vercel
 .env*.local
