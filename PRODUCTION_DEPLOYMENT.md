@@ -138,8 +138,7 @@ certificate paths before use — not installed, not pointed at a real
 domain).
 
 **Why one origin, not a separate API domain**: there is no CORS middleware
-anywhere in `app.ts` — a deliberate, documented gap (M-2,
-`backend/SECURITY_FINDINGS.md`), because same-origin needs none, and a
+anywhere in `app.ts` — a deliberate choice, because same-origin needs none, and a
 hastily added `Access-Control-Allow-Origin: *` with credentials would be a
 real vulnerability, not a convenience. This mirrors the local dev
 architecture exactly (`devserve.mjs`'s static-host-plus-`/api`-proxy
@@ -391,10 +390,8 @@ after verification.
 | Cookie flags | `HttpOnly`, `Secure` (hardcoded — see §2), `SameSite=Lax`. |
 | CORS | Absent — by design, for the same-origin architecture in §2. Do not add a wildcard origin as a quick fix if a separate frontend domain is ever wanted. |
 
-Nothing in this review required a code change — the security posture
-documented in `backend/SECURITY_FINDINGS.md` and
-`backend/FINAL_SECURITY_STATUS.md` already reflected the real, current
-state; this pass re-verified it rather than finding new gaps.
+Nothing in this review required a code change; this pass re-verified the
+existing security posture rather than finding new gaps.
 
 ---
 

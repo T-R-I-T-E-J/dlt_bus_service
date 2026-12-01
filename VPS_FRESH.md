@@ -88,7 +88,7 @@ unhealthy status alone does not automatically restart a running process.
 ## Connect the existing frontend preview over HTTPS
 
 Confirm that Certbot has issued the certificate for
-`dlt-187-127-177-22.sslip.io` before installing the TLS configuration below.
+your preview hostname (`<preview-host>`) before installing the TLS configuration below.
 Use `certbot certificates` to check the actual certificate name/path. If it
 has a suffix, adjust the two generated certificate paths to that existing
 certificate before `nginx -t`.
@@ -96,7 +96,7 @@ certificate before `nginx -t`.
 ```sh
 DLT_RELEASE=$(git rev-parse --short HEAD)
 install -d -m 755 /var/www/dlt/releases
-docker run --rm -v "$PWD:/src:ro" -v /var/www/dlt/releases:/releases node:24-alpine node /src/deploy/frontend/prepare.mjs --api-origin http://127.0.0.1:3100 --domain dlt-187-127-177-22.sslip.io --out "/releases/$DLT_RELEASE"
+docker run --rm -v "$PWD:/src:ro" -v /var/www/dlt/releases:/releases node:24-alpine node /src/deploy/frontend/prepare.mjs --api-origin http://127.0.0.1:3100 --domain <preview-host> --out "/releases/$DLT_RELEASE"
 readlink /var/www/dlt/current
 cp -a /etc/nginx/sites-available/dlt-preview /etc/nginx/sites-available/dlt-preview.before-api
 ln -s "/var/www/dlt/releases/$DLT_RELEASE/public" /var/www/dlt/current-next

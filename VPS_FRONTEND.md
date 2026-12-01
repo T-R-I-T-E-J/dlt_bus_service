@@ -80,9 +80,9 @@ sudo mv -Tf /var/www/dlt/current-next /var/www/dlt/current
 Proceed only if both backend checks return `ok: true`. The output directory must be new; the packager refuses to overwrite an
 existing one. Only the six customer pages, public scripts and static assets
 are copied. Backend code, environment files, uploads, tests, prototypes and
-internal audit documents are excluded. Vercel analytics script tags are
-removed from the generated pages. The source pages and Vercel configuration
-are preserved so the existing Vercel deployment remains available for rollback.
+internal audit documents are excluded. Vercel is no longer used: its
+configuration and analytics scripts have been removed, and rollback uses the
+previous VPS release.
 
 ## Domain and HTTPS
 

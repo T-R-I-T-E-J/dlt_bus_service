@@ -19,7 +19,7 @@ anywhere.
 | Business rules | `dlt-store.js`, ~2,400 lines, a faithful implementation of the documented rules |
 | Persistence | One `localStorage` key, JSON, optimistic compare-and-set on a version counter |
 | Payments | `DLT.provider`, a labelled sandbox object in the page |
-| Tests | `store-tests.html`, 222 assertions, in-browser |
+| Tests | an in-browser prototype test page (since removed) |
 
 The important property: **every screen talks to `window.DLT` and nothing else.**
 No screen reaches into storage, computes a fare, or decides a status. That was

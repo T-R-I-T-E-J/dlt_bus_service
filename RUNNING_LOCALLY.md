@@ -13,8 +13,7 @@ These screens must be served over `http://` or `https://`. There is no
 build step — it's flat static files — so any static file server works, but
 this repo ships one (`devserve.mjs`) that also proxies `/api/*` to the
 backend on the same origin, which keeps the `dlt_session` cookie first-party
-and needs no CORS configuration on the backend (see
-`backend/SECURITY_FINDINGS.md`, M-2).
+and needs no CORS configuration on the backend.
 
 ## Start it
 

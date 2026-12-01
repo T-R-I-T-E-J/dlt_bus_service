@@ -43,7 +43,7 @@ Readiness must report `ok: true`, `auditAppendOnly: true`, and email `memory`. T
 In a **new Terminal on the Mac**, keep this tunnel running:
 
 ```bash
-ssh -N -L 8186:127.0.0.1:8186 root@187.127.177.22
+ssh -N -L 8186:127.0.0.1:8186 <admin-user>@<server>
 ```
 
 Open `http://127.0.0.1:8186/review`. Use a normal sign-in with the synthetic accounts listed there. Their password is in `/etc/dlt-sandbox/access.txt` on the VPS; view it privately and do not paste it into chat. Sign out before switching roles. Secure cookies and camera access can be tested through the loopback address; testing on an actual phone will require an appropriate private HTTPS access path later, not publishing this unaudited sandbox directly.

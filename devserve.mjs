@@ -9,7 +9,7 @@
  *
  * This also proxies /api/* to the backend on the same origin, so the
  * `dlt_session` cookie stays first-party and the backend needs no CORS
- * configuration (see backend/SECURITY_FINDINGS.md, M-2).
+ * configuration.
  *
  * Usage:
  *   node devserve.mjs [root] [port] [apiBase]
