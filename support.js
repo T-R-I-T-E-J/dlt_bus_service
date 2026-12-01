@@ -28,8 +28,12 @@
     const { props, preview } = parseDataProps(
       scriptEl?.getAttribute("data-props") ?? null
     );
+    /* Release builds (deploy/frontend/page-publish.mjs) ship the template as
+     * raw text in a non-rendering script, so scrapers never read it; "</script"
+     * inside it is stored as "<\/script". Source files keep it in <x-dc>. */
+    const tplEl = doc.querySelector("script[data-dc-template]");
     return {
-      template: dc.innerHTML,
+      template: tplEl ? (tplEl.textContent || "").replace(/<\\\/script/gi, "</script") : dc.innerHTML,
       js: scriptEl ? scriptEl.textContent || "" : "",
       props,
       preview
@@ -155,7 +159,9 @@
     runtime.markFetched(rootName);
     runtime.setRootName(rootName);
     runtime.adoptParsed(rootName, parsed);
-    if (!window.__resources) {
+    /* The re-fetch recovers the raw (case-preserving) template from source
+     * files. A release page already carries it raw, so it is skipped there. */
+    if (!window.__resources && !doc.querySelector("script[data-dc-template]")) {
       fetch(location.href).then((res) => res.ok ? res.text() : "").then((t) => {
         const raw = t ? parseDcText(t) : null;
         if (raw?.template) runtime.updateHtml(rootName, raw.template);
