@@ -62,12 +62,14 @@
     main button { min-height: 44px; max-width: 100%; }
     [data-m="wide"] { overflow: visible; }
     [data-ops-table] { min-width: 0 !important; }
+    [data-trips-table] { display: block !important; }
+    [data-trips-table] [data-ops-row] > * { text-align: left !important; }
     [data-ops-table-head] { display: none !important; }
     [data-ops-row] { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 14px 12px !important; margin: 10px; padding: 16px !important; background: #FFFFFF; border: 1px solid #DCDDD6 !important; border-radius: 8px; }
     [data-ops-row] > * { min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
     [data-ops-row] > :first-child { grid-column: 1 / -1; font-weight: 600; }
     [data-cell-label]::before { content: attr(data-cell-label); display: block; font: 400 11px/1.4 Archivo,system-ui,sans-serif; letter-spacing: normal; text-transform: none; color: #5F6560; margin-bottom: 5px; }
-    [data-ops-actions] { grid-column: 1 / -1; display: flex !important; gap: 8px; flex-wrap: wrap; justify-content: flex-start !important; }
+    [data-ops-actions] { grid-column: 1 / -1; display: flex !important; gap: 8px; flex-wrap: wrap !important; justify-content: flex-start !important; }
     [data-ops-actions]::before { display: none; }
     [data-ops-row] * { white-space: normal !important; overflow-wrap: anywhere; }
     [data-ops-boarding-controls] { flex-wrap: wrap; width: 100%; justify-content: space-between; }
@@ -251,20 +253,25 @@
     </sc-if>
 
     <div data-m="wide" style="margin:20px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
-      <div style="min-width:900px" data-ops-table>
-        <div style="display:grid;grid-template-columns:120px 84px minmax(160px,1fr) minmax(0,1fr) 96px 96px 130px auto;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
-          <span>Date</span><span>Depart</span><span>Route</span><span>Vehicle</span><span>Seats</span><span>Revenue</span><span>Status</span><span>Action</span>
+      <!-- One column grid shared by the header and every row (subgrid), so a
+           row with three actions can no longer squeeze its own columns out of
+           line with the header and the other rows. -->
+      <div style="min-width:860px;display:grid;grid-template-columns:auto auto minmax(180px,1fr) auto auto auto minmax(min-content,auto);column-gap:20px" data-ops-table data-trips-table>
+        <div style="grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:end;padding:12px 18px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
+          <span>Date</span><span>Depart</span><span>Route · vehicle</span><span style="text-align:right">Seats</span><span style="text-align:right">Revenue</span><span>Status</span><span style="text-align:right">Action</span>
         </div>
         <sc-for list="{{ tripRows }}" as="t" hint-placeholder-count="6">
-          <div style="display:grid;grid-template-columns:120px 84px minmax(160px,1fr) minmax(0,1fr) 96px 96px 130px auto;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px" data-ops-row>
-            <span style="font-weight:600" data-cell-label="Date">{{ t.date }}</span>
-            <span style="font-variant-numeric:tabular-nums" data-cell-label="Depart">{{ t.depart }}</span>
-            <span style="color:#3D423C" data-cell-label="Route">{{ t.route }}</span>
-            <span style="color:#3D423C" data-cell-label="Vehicle">{{ t.vehicle }}</span>
-            <span style="font-variant-numeric:tabular-nums" data-cell-label="Seats">{{ t.seats }}</span>
-            <span style="font-variant-numeric:tabular-nums" data-cell-label="Revenue">{{ t.revenue }}</span>
-            <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
-            <span style="display:flex;gap:7px;flex-wrap:wrap" data-cell-label="Action" data-ops-actions>
+          <div style="grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px;line-height:1.45" data-ops-row>
+            <span style="font-weight:600;white-space:nowrap" data-cell-label="Date">{{ t.date }}</span>
+            <span style="font-variant-numeric:tabular-nums;white-space:nowrap" data-cell-label="Depart">{{ t.depart }}</span>
+            <span style="color:#3D423C;min-width:0" data-cell-label="Route · vehicle">
+              <span style="display:block">{{ t.route }}</span>
+              <span style="display:block;margin-top:3px;font-size:12px;color:#5F6560;white-space:nowrap">{{ t.vehicle }}</span>
+            </span>
+            <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Seats">{{ t.seats }}</span>
+            <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Revenue">{{ t.revenue }}</span>
+            <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
+            <span style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end" data-cell-label="Action" data-ops-actions>
               <button type="button" onClick="{{ t.onPrimary }}" style="border:1px solid {{ t.actBd }};background:{{ t.actBg }};color:{{ t.actFg }};padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">{{ t.act }}</button>
               <sc-if value="{{ t.canSeats }}" hint-placeholder-val="{{ false }}">
                 <button type="button" onClick="{{ t.onSeats }}" style="border:1px solid rgba(14,16,20,.2);background:none;color:#0E1014;padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">Seats &amp; staff</button>
@@ -2288,7 +2295,7 @@ class Component extends DCLogic {
           : t.waitlistCount ? 'Waitlist' : 'View';
         return {
           date: DLT.fmt.date(t.departureAt), depart: DLT.fmt.time(t.departureAt),
-          route: (t.origin || 'Route') + ' -> ' + (t.destination || 'Destination'),
+          route: (t.origin || 'Route') + ' → ' + (t.destination || 'Destination'),
           vehicle: t.vehicle ? t.vehicle.name + ' · ' + t.vehicle.registration : '—',
           seats: t.booked + '/' + t.capacity,
           revenue: DLT.fmt.money(t.revenue),

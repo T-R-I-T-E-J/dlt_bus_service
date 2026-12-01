@@ -3,6 +3,7 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publishPage, stripJsComments } from './page-publish.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -46,6 +47,10 @@ for (const file of files) {
     contents = contents.replace(/https:\/\/(?:www\.)?(?:dltservices\.tech|webtesters\.site|dlt\.example\.com)/g,
       `https://${options.domain}`);
   }
+  // What visitors and scrapers are served: no raw template, no internal comments.
+  const page = /^DLT (\w+)\.dc\.html$/.exec(file);
+  if (page) contents = publishPage(contents, page[1]);
+  if (['dlt-client.js', 'dlt-qr.js', 'journey.js'].includes(file)) contents = stripJsComments(contents);
   await writeFile(join(publicDir, file), contents);
 }
 for (const folder of ['assets', 'vendor'])
