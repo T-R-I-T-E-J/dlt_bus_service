@@ -1,6 +1,7 @@
 /* DLT · domain/polls.ts — public schedule preference collection and admin read. */
 
 import { createHash } from 'node:crypto';
+import { safeCsvCell } from './refund-presentation.ts';
 import { query } from '../db/index.ts';
 import { AppError } from './errors.ts';
 import { requirePermission } from './auth.ts';
@@ -162,11 +163,6 @@ export async function busTimePollResults(actor: Actor) {
   };
 }
 
-const csvCell = (value: unknown) => {
-  const raw = String(value ?? '');
-  const text = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 export async function exportBusTimePoll(actor: Actor) {
   await requirePermission(actor.role, 'poll.read');
@@ -175,7 +171,7 @@ export async function exportBusTimePoll(actor: Actor) {
   const lines = responses.map((row: any) => [
     row.choiceLabels.join(' | '), row.name, row.phone, row.studentId, row.email,
     row.updatedAt ? new Date(row.updatedAt).toISOString() : '',
-  ].map(csvCell).join(','));
+  ].map(safeCsvCell).join(','));
   return {
     filename: `dlt-bus-time-poll-${new Date().toISOString().slice(0, 10)}.csv`,
     csv: '\uFEFF' + [header.join(','), ...lines].join('\r\n'),

@@ -21,6 +21,11 @@
   ));
 
   // src/parse.ts
+  /* Release builds compile page logic into a script file (see
+   * deploy/frontend/page-publish.mjs precompileLogic) and mark the logic block
+   * data-dc-precompiled. Its source then never passes through new Function, so
+   * a Content Security Policy needs no 'unsafe-eval'. */
+  var PRECOMPILED_LOGIC = "\0dc-precompiled-logic";
   function parseDcDocument(doc) {
     const dc = doc.querySelector("x-dc");
     if (!dc) return null;
@@ -34,7 +39,7 @@
     const tplEl = doc.querySelector("script[data-dc-template]");
     return {
       template: tplEl ? (tplEl.textContent || "").replace(/<\\\/script/gi, "</script") : dc.innerHTML,
-      js: scriptEl ? scriptEl.textContent || "" : "",
+      js: scriptEl ? (scriptEl.hasAttribute("data-dc-precompiled") ? PRECOMPILED_LOGIC : scriptEl.textContent || "") : "",
       props,
       preview
     };
@@ -846,6 +851,11 @@
     }
   };
   function evalDcLogic(src) {
+    if (src === PRECOMPILED_LOGIC) {
+      const factory = window.__dcPrecompiledLogic;
+      if (typeof factory !== "function") throw new Error("dc-runtime: precompiled page logic did not load");
+      return factory(StreamableLogic, StreamableLogic, getReact());
+    }
     //! nosemgrep: eval-and-function-constructor
     const fn = new Function(
       "DCLogic",

@@ -184,3 +184,41 @@ export function publishPage(source, name) {
     return openTag + stripJsComments(body) + closeTag;
   });
 }
+
+/* ---------------------------------------------------------------------------
+ * Page logic, compiled at release time.
+ *
+ * The runtime used to turn each page's <script data-dc-script> text into code
+ * with new Function, which a Content Security Policy can only allow with
+ * 'unsafe-eval'. The release instead ships that same code as a normal script
+ * file defining a factory; support.js calls the factory and never evaluates
+ * text. The factory receives exactly what new Function did.
+ */
+import { createHash } from 'node:crypto';
+
+export function precompileLogic(html, name) {
+  const re = /(<script\b[^>]*\bdata-dc-script\b[^>]*)>([\s\S]*?)<\/script\s*>/i;
+  const m = re.exec(html);
+  if (!m) throw new Error(`${name}: no page logic script`);
+  const [whole, openTag, body] = m;
+  if (/data-dc-precompiled/.test(openTag)) throw new Error(`${name}: page logic already precompiled`);
+  const contents = `window.__dcPrecompiledLogic = function (DCLogic, StreamableLogic, React) {\n${body}\n;return (typeof Component !== "undefined" && Component) || undefined;\n};\n`;
+  const hash = createHash('sha256').update(contents).digest('hex').slice(0, 12);
+  const path = `dc-logic/${name}.${hash}.js`;
+  const replacement = `${openTag} data-dc-precompiled></script>\n<script src="./${path}"></script>`;
+  return { html: html.slice(0, m.index) + replacement + html.slice(m.index + whole.length), file: { path, contents } };
+}
+
+/* Inline scripts the browser executes (import maps, module/classic code), as
+ * CSP hashes. Data blocks (JSON-LD, templates, page-logic placeholders) are
+ * not executed and need no allowance. */
+export function inlineScriptHashes(html) {
+  const out = [];
+  for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (/\bsrc\s*=/i.test(attrs)) continue;
+    const type = (/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs) || [, ''])[1].toLowerCase();
+    if (type && !['module', 'importmap', 'text/javascript', 'application/javascript'].includes(type)) continue;
+    out.push(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+  }
+  return out;
+}
