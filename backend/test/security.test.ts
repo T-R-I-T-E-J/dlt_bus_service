@@ -720,4 +720,28 @@ describe('M-1 · student boarding passes and the qr_token', () => {
       boarding.passesForBooking('00000000-0000-4000-8000-000000000000', bob()),
       /not found/i);
   });
+
+  test('once a trip has departed or completed, passesForBooking returns no scannable passes', async () => {
+    const { booking } = await paidBooking(ALICE, '6D', 'M1H');
+    assert.equal((await boarding.passesForBooking(booking.id, alice())).length, 1);
+
+    await q("UPDATE trips SET status='BOOKING_CLOSED' WHERE id=$1", [TRIP]);
+    await q("UPDATE trips SET status='BOARDING' WHERE id=$1", [TRIP]);
+    assert.equal((await boarding.passesForBooking(booking.id, alice())).length, 1,
+      'passes remain readable while boarding is open');
+
+    await q("UPDATE trips SET status='DEPARTED' WHERE id=$1", [TRIP]);
+    assert.deepEqual(await boarding.passesForBooking(booking.id, alice()), [],
+      'departed trips no longer disclose scannable pass tokens');
+
+    await q("UPDATE trips SET status='COMPLETED' WHERE id=$1", [TRIP]);
+    assert.deepEqual(await boarding.passesForBooking(booking.id, alice()), [],
+      'completed trips no longer disclose scannable pass tokens');
+  });
+
+  test('migration 027 records itself in schema_migrations', async () => {
+    const { rows } = await q(
+      "SELECT filename FROM schema_migrations WHERE filename = '027_release_seat_owner_check.sql'");
+    assert.equal(rows.length, 1);
+  });
 });

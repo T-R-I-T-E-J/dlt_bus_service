@@ -104,3 +104,58 @@ test('an unpaid retry cannot hide confirmed tickets for the same departure',()=>
  p.state.data.bookings=[{...bookings[1],id:'pending-retry',status:'PAYMENT_PENDING'},{...bookings[0]}];
  assert.equal(p._activeBooking().id,'first');assert.equal(p.renderVals().upcomingCode,'DLT-1');
 });
+
+test('a completed trip shows trip completed instead of opening or fetching boarding passes',async()=>{
+ const calls=[];
+ const p=page(async id=>{calls.push(id);return passesFor(id);});
+ p.state.activeBookingId=null;
+ p.state.data.bookings=[{...bookings[0],trip:{...trip,departureAt:'2026-11-27T12:00:00Z',status:'COMPLETED'}}];
+ await p._loadPasses();
+ const v=p.renderVals();
+ assert.deepEqual(calls,[]);
+ assert.deepEqual(p._passes(),[]);
+ assert.equal(v.passOpen,false);
+ assert.equal(v.passCompleted,true);
+ assert.equal(v.passClosed,false);
+ assert.equal(v.canOpenPass,false);
+ assert.equal(v.completedHeading,'Trip has been completed');
+ assert.equal(v.noUpcomingHeading,'No upcoming trip booked');
+ assert.match(v.headline,/last trip has been completed/i);
+ assert.match(v.completedMeta,/DLT-1/);
+ assert.match(v.passBookingOptions[0].label,/completed$/);
+ v.openCompletedReceipt();
+ await settle();
+ const afterReceipt=p.renderVals();
+ assert.equal(afterReceipt.receiptOpen,true);
+ assert.equal(afterReceipt.passOpen,false);
+ assert.equal(afterReceipt.passCompleted,true);
+});
+
+test('switching from an upcoming trip to a completed trip hides the pass and shows trip completed',async()=>{
+ const p=page(async id=>passesFor(id));
+ p.state.data.bookings=[
+   bookings[0],
+   {...bookings[1],trip:{...trip,departureAt:'2026-11-27T12:00:00Z',status:'COMPLETED'}},
+ ];
+ await p._loadPasses();
+ assert.equal(p.renderVals().passOpen,true);
+ p.renderVals().onPassBooking({target:{value:'second'}});
+ await settle();
+ const v=p.renderVals();
+ assert.deepEqual(p._passes(),[]);
+ assert.equal(v.passOpen,false);
+ assert.equal(v.passCompleted,true);
+ assert.equal(v.completedHeading,'Trip has been completed');
+});
+
+test('a late pass response is discarded if the booking trip has completed',async()=>{
+ let resolvePasses;
+ const p=page(()=>new Promise(r=>{resolvePasses=r;}));
+ const pending=p._loadPasses();
+ p.state.data.bookings=[{...bookings[0],trip:{...trip,status:'COMPLETED'}}];
+ resolvePasses(passesFor('first'));
+ await pending;
+ assert.deepEqual(p._passes(),[]);
+ assert.equal(p.renderVals().passOpen,false);
+ assert.equal(p.renderVals().passCompleted,true);
+});

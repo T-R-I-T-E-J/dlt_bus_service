@@ -7,6 +7,8 @@
 -- COALESCE makes an unknown owner a definite "no". Behaviour for the real
 -- holder is unchanged; CREATE OR REPLACE keeps the function's owner and grants.
 
+BEGIN;
+
 CREATE OR REPLACE FUNCTION release_seat(
   p_trip_id uuid, p_seat_number text, p_user_id uuid, p_guest_token text DEFAULT NULL
 ) RETURNS boolean AS $$
@@ -32,3 +34,8 @@ BEGIN
   RETURN true;
 END;
 $$ LANGUAGE plpgsql;
+
+INSERT INTO schema_migrations(filename) VALUES ('027_release_seat_owner_check.sql')
+  ON CONFLICT (filename) DO NOTHING;
+
+COMMIT;
