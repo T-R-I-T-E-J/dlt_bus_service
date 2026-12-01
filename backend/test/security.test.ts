@@ -745,3 +745,49 @@ describe('M-1 · student boarding passes and the qr_token', () => {
     assert.equal(rows.length, 1);
   });
 });
+
+/* ======================================================= pass after the trip
+ * Staff close trips by hand (Admin flags "needs close-out"). If nobody does,
+ * the trip must still count as over once it is well past its estimated
+ * arrival: students were confused by a ticket that still said VALID days later.
+ * The cutoff is arrival + 1 hour, never departure, so a late bus never locks a
+ * student out of their pass at the door. */
+describe('a boarding pass ends with the trip, even if staff never close it', () => {
+  /* Test-only: move the trip into the past. Production rules rightly forbid
+   * editing a boarding trip's time, so triggers are paused for this one
+   * statement in this test database only. */
+  const setDeparture = async (ago: '3 hours' | '60 minutes') => {
+    await q(`BEGIN; SET LOCAL session_replication_role = replica;
+      UPDATE trips SET departure_at = now() - interval '${ago}' WHERE id = '${TRIP}'; COMMIT;`);
+  };
+
+  test('well past arrival, an OPEN trip hands out no pass and reads as ended', async () => {
+    const { booking } = await paidBooking(ALICE, '6A', 'END1');
+    await q("UPDATE trips SET status='BOOKING_CLOSED' WHERE id=$1", [TRIP]);
+    await q("UPDATE trips SET status='BOARDING' WHERE id=$1", [TRIP]);
+    await setDeparture('3 hours');                       // 75-minute route: arrived ~1h45m ago
+    assert.deepEqual(await boarding.passesForBooking(booking.id, alice()), []);
+    const mine = (await pay.myBookings(ALICE)).find((b: any) => b.id === booking.id);
+    assert.equal(mine.trip.ended, true);
+    assert.equal(mine.trip.status, 'BOARDING', 'the stored status is untouched; only the view changes');
+  });
+
+  test('a late bus still on the road keeps the pass available', async () => {
+    const { booking } = await paidBooking(ALICE, '6B', 'END2');
+    await q("UPDATE trips SET status='BOOKING_CLOSED' WHERE id=$1", [TRIP]);
+    await q("UPDATE trips SET status='BOARDING' WHERE id=$1", [TRIP]);
+    await setDeparture('60 minutes');                    // not even arrived yet
+    assert.equal((await boarding.passesForBooking(booking.id, alice())).length, 1);
+    const mine = (await pay.myBookings(ALICE)).find((b: any) => b.id === booking.id);
+    assert.equal(mine.trip.ended, false);
+  });
+
+  test('an upcoming trip is not ended, and staff marking it completed ends it', async () => {
+    const { booking } = await paidBooking(ALICE, '6C', 'END3');
+    let mine = (await pay.myBookings(ALICE)).find((b: any) => b.id === booking.id);
+    assert.equal(mine.trip.ended, false);
+    for (const s of ['BOOKING_CLOSED', 'BOARDING', 'DEPARTED']) await q('UPDATE trips SET status=$2 WHERE id=$1', [TRIP, s]);
+    mine = (await pay.myBookings(ALICE)).find((b: any) => b.id === booking.id);
+    assert.equal(mine.trip.ended, true);
+  });
+});

@@ -23,7 +23,7 @@ import { query, tx } from '../db/index.ts';
 import { AppError } from './errors.ts';
 import { audit } from './audit.ts';
 import type { PaymentProvider, NormalizedEvent } from './payment-provider.ts';
-import { REPORTING_LEAD_MIN, MAX_SEATS_PER_BOOKING, HOLD_TTL_MIN, type Holder } from './seats.ts';
+import { REPORTING_LEAD_MIN, MAX_SEATS_PER_BOOKING, HOLD_TTL_MIN, tripEndedSql, type Holder } from './seats.ts';
 import { bookingFor, paymentFor, requireOperator, type AnyActor, type Actor } from './authz.ts';
 import { createHash } from 'node:crypto';
 import { requireTripAction } from './trip-policy.ts';
@@ -1065,7 +1065,8 @@ const BOOKING_SQL = `
          json_build_object(
            'id', t.id, 'departureAt', t.departure_at, 'status', t.status,
            'reportingAt', t.departure_at - (${REPORTING_LEAD_MIN} || ' minutes')::interval,
-           'cancelledReason', t.cancel_reason) AS trip,
+           'cancelledReason', t.cancel_reason,
+           'ended', ${tripEndedSql('t', 'trip_route')}) AS trip,
          COALESCE(pax.rows,'[]'::json) AS passengers,
          m.received, m.returned, m.refundable,
          COALESCE(rf.rows,'[]'::json) AS refunds,
@@ -1080,6 +1081,7 @@ const BOOKING_SQL = `
                       p.created_at DESC LIMIT 1) x) AS payment
     FROM bookings b
     JOIN trips t ON t.id = b.trip_id
+    JOIN routes trip_route ON trip_route.id = t.route_id
     JOIN booking_money m ON m.booking_id = b.id
     /* M-3: the refund ROWS, not just the totals. "Refunded" and "refund pending"
      * are different things to a student, and a returned total cannot tell them

@@ -22,6 +22,16 @@ export const HOLD_TTL_MIN = 10;
  * screens could silently disagree. One constant, server-side, projected into
  * every TripView so no client ever computes it. */
 export const REPORTING_LEAD_MIN = Number(process.env.REPORTING_LEAD_MIN ?? 30);
+
+/* When is a trip over, for the student? When staff mark it DEPARTED or
+ * COMPLETED - or, if nobody closes it, once it is this long past its
+ * estimated arrival. Never measured from departure, so a late bus does not
+ * lock a student out of their pass at the door. One rule, used by both the
+ * booking view (My Trips) and the pass endpoint, so they cannot disagree. */
+export const TRIP_ENDED_GRACE_MIN = Number(process.env.TRIP_ENDED_GRACE_MIN ?? 60);
+export const tripEndedSql = (trip: string, route: string) =>
+  `(${trip}.status IN ('DEPARTED','COMPLETED') OR now() > ${trip}.departure_at
+     + ((${route}.duration_min + ${TRIP_ENDED_GRACE_MIN}) * interval '1 minute'))`;
 /* Master Specification and the PRD both say five ("Up to 5 passengers per
  * booking", "Maximum 5 passengers per booking"), and the booking screen has
  * always offered five. The backend enforced four, here and in

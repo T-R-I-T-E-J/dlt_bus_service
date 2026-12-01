@@ -159,3 +159,27 @@ test('a late pass response is discarded if the booking trip has completed',async
  assert.equal(p.renderVals().passOpen,false);
  assert.equal(p.renderVals().passCompleted,true);
 });
+
+test('a trip the server reports as ended is completed even if staff never closed it',async()=>{
+ const calls=[];
+ const p=page(async id=>{calls.push(id);return passesFor(id);});
+ p.state.activeBookingId=null;
+ p.state.data.bookings=[{...bookings[0],trip:{...trip,departureAt:'2026-11-27T12:00:00Z',status:'BOARDING',ended:true}}];
+ await p._loadPasses();
+ const v=p.renderVals();
+ assert.deepEqual(calls,[],'no pass is fetched for an ended trip');
+ assert.equal(v.passOpen,false);
+ assert.equal(v.canOpenPass,false);
+ assert.equal(v.passCompleted,true);
+ assert.match(v.passBookingOptions[0].label,/completed$/);
+});
+
+test('a trip still running (not ended) keeps its boarding pass',async()=>{
+ const calls=[];
+ const p=page(async id=>{calls.push(id);return passesFor(id);});
+ p.state.activeBookingId=null;
+ p.state.data.bookings=[{...bookings[0],trip:{...trip,status:'BOARDING',ended:false}}];
+ await p._loadPasses();
+ assert.deepEqual(calls,[bookings[0].id]);
+ assert.equal(p.renderVals().passCompleted,false);
+});
