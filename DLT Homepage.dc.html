@@ -829,6 +829,15 @@ class Component extends DCLogic {
         pollState.pollPhone = data.poll.vote.phone || '';
         pollState.pollStudentId = data.poll.vote.studentId || '';
         pollState.pollStatus = 'Your response is saved. You can update it anytime.';
+      } else {
+        /* First vote by a signed-in student: start from their account, so
+           name, phone and student ID are not typed again. Typed values win. */
+        const me = api.auth.current();
+        if (me && me.role === 'STUDENT') {
+          pollState.pollName = this.state.pollName || me.name || '';
+          pollState.pollPhone = this.state.pollPhone || me.phone || '';
+          pollState.pollStudentId = this.state.pollStudentId || me.studentId || '';
+        }
       }
     } catch (e) { data.poll = null; data.pollLoaded = true; }
       })(),

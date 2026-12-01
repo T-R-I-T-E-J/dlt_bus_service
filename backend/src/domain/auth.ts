@@ -20,6 +20,8 @@ import { tx, query } from '../db/index.ts';
 import { audit } from './audit.ts';
 import { AppError } from './errors.ts';
 import { sendEmail } from '../integrations/email/index.ts';
+import { withPasswordWork } from './password-work.ts';
+import { MAX_SEATS_PER_BOOKING } from './seats.ts';
 
 /* ---------------------------------------------------------------- config */
 
@@ -37,6 +39,10 @@ const ARGON2 = {
   parallelism: 1,
 } as const;
 
+const hashPassword = (password: string) => withPasswordWork(() => argon2.hash(password, ARGON2));
+const verifyPassword = (hash: string, password: string) =>
+  withPasswordWork(() => argon2.verify(hash, password).catch(() => false));
+
 /* HD-3. A hash to verify against when the account does not exist, so a missing
  * account costs the same time as a wrong password.
  *
@@ -46,7 +52,10 @@ const ARGON2 = {
  * useful stack. Now computed once, lazily, on the first sign-in attempt. */
 let decoyHash: Promise<string> | null = null;
 function getDecoyHash(): Promise<string> {
-  decoyHash ??= argon2.hash(randomBytes(32).toString('hex'), ARGON2);
+  decoyHash ??= hashPassword(randomBytes(32).toString('hex')).catch(error => {
+    decoyHash = null; // admission failure must not poison all future sign-ins
+    throw error;
+  });
   return decoyHash;
 }
 
@@ -56,7 +65,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const newToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
 
 /** A short human-typeable code for email verification and password reset. */
-const newCode = () => randomBytes(4).toString('hex').toUpperCase(); // 8 chars
+const newCode = () => randomBytes(8).toString('hex').toUpperCase(); // 16 chars; old issued codes still work
 
 function constantTimeEquals(a: string, b: string): boolean {
   const ab = Buffer.from(a), bb = Buffer.from(b);
@@ -120,7 +129,17 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
   validateSignup(input);
   const email = input.email.trim().toLowerCase();
   const studentId = input.studentId?.trim() || null;
-  const passwordHash = await argon2.hash(input.password, ARGON2);
+  /* Refuse a taken email or student ID BEFORE the expensive Argon2 work, so a
+   * flood of duplicate sign-ups costs a cheap indexed read each. The checks are
+   * repeated inside the transaction (and backed by unique constraints), which
+   * is what actually decides a race between two simultaneous sign-ups. */
+  const { rows: [taken] } = await query(
+    `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1) AS email,
+            EXISTS (SELECT 1 FROM student_profiles WHERE $2::text IS NOT NULL AND upper(student_id) = upper($2)) AS sid`,
+    [email, studentId]);
+  if (taken.email) throw new AppError('CONFLICT', 'An account already exists for that email');
+  if (taken.sid) throw new AppError('CONFLICT', 'That student ID is already attached to an account');
+  const passwordHash = await hashPassword(input.password);
 
   return tx(async (c) => {
     const dup = await c.query('SELECT 1 FROM users WHERE email = $1', [email]);
@@ -179,7 +198,9 @@ export async function resendVerification(userId: string): Promise<{ sent: true }
   });
 }
 
-export async function verifyEmail(code: string): Promise<PublicUser> {
+export async function verifyEmail(
+  code: string, ctx: { guestToken?: string | null } = {}
+): Promise<PublicUser> {
   return tx(async (c) => {
     const { rows: [v] } = await c.query(
       `SELECT id, user_id FROM email_verifications
@@ -190,8 +211,44 @@ export async function verifyEmail(code: string): Promise<PublicUser> {
     await c.query('UPDATE email_verifications SET used_at = now() WHERE id = $1', [v.id]);
     await c.query('UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = $1', [v.user_id]);
     await audit(c, { actorId: v.user_id }, 'auth.email_verified', 'user', v.user_id, 'false', 'true', null);
+    /* A student who signed up mid-booking kept their guest cookie (see the
+     * login route); the seats they picked now become theirs, within the cap. */
+    if (ctx.guestToken) {
+      const { rows: [u] } = await c.query('SELECT role FROM users WHERE id = $1', [v.user_id]);
+      if (u?.role === 'STUDENT') await adoptGuestHolds(c, v.user_id, ctx.guestToken);
+    }
     return publicUser(c, v.user_id);
   });
+}
+
+/* Guest holds become an account's only for a verified student, and only while
+ * account + guest stay within the five-seat basket for that trip. The same trip
+ * admission lock as holdSeat makes the cap atomic across concurrent holds,
+ * sign-ins and verifications. A transfer over the cap is skipped and those
+ * guest holds expire normally. Returns the number of seats moved. */
+async function adoptGuestHolds(c: any, userId: string, guestToken: string): Promise<number> {
+  let adopted = 0;
+  const { rows: trips } = await c.query(
+    `SELECT DISTINCT trip_id FROM trip_seats
+      WHERE hold_guest_token = $1 AND status = 'HELD' AND hold_expires_at > now()
+      ORDER BY trip_id`, [guestToken]);
+  for (const { trip_id } of trips) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('dlt:hold-budget:' || $1,0))", [trip_id]);
+    const { rows: [counts] } = await c.query(
+      `SELECT count(*) FILTER (WHERE hold_by = $2)::int AS account_held,
+              count(*) FILTER (WHERE hold_guest_token = $3)::int AS guest_held
+         FROM trip_seats WHERE trip_id = $1 AND status = 'HELD'
+           AND hold_expires_at > now()`, [trip_id, userId, guestToken]);
+    if (!counts.guest_held || counts.account_held + counts.guest_held > MAX_SEATS_PER_BOOKING)
+      continue;
+    const r = await c.query(
+      `UPDATE trip_seats SET hold_by = $1, hold_guest_token = NULL, updated_at = now()
+        WHERE trip_id = $2 AND hold_guest_token = $3
+          AND status = 'HELD' AND hold_expires_at > now()`,
+      [userId, trip_id, guestToken]);
+    adopted += r.rowCount ?? 0;
+  }
+  return adopted;
 }
 
 /* ---------------------------------------------------------------- login */
@@ -221,14 +278,13 @@ export async function signIn(
   }
 
   const { rows: [cred] } = await query(
-    `SELECT u.id, u.status, c.password_hash
+    `SELECT u.id, u.status, u.role, u.email_verified_at, c.password_hash
        FROM users u LEFT JOIN user_credentials c ON c.user_id = u.id
       WHERE u.email = $1`, [email]);
 
   /* Always verify SOMETHING, so a missing account and a wrong password take the
    * same time and leak nothing by timing. */
-  const ok = await argon2.verify(cred?.password_hash ?? await getDecoyHash(), password ?? '')
-    .catch(() => false);
+  const ok = await verifyPassword(cred?.password_hash ?? await getDecoyHash(), password ?? '');
 
   if (!cred || !ok) {
     await query('SELECT register_login_failure($1, $2, $3::interval)', [accountKey, LOGIN_MAX, LOGIN_WINDOW]);
@@ -241,7 +297,7 @@ export async function signIn(
 
   /* argon2 parameters change over time; rehash on login when they have. */
   if (argon2.needsRehash(cred.password_hash, ARGON2)) {
-    const fresh = await argon2.hash(password, ARGON2);
+    const fresh = await hashPassword(password);
     await query('UPDATE user_credentials SET password_hash = $1, updated_at = now() WHERE user_id = $2',
       [fresh, cred.id]);
   }
@@ -257,16 +313,11 @@ export async function signIn(
       [cred.id, sha256(raw), String(SESSION_TTL_DAYS), ctx.ip ?? null, ctx.userAgent ?? null]
     );
 
-    /* F-08: seats held anonymously become this student's on sign-in, so the
-     * booking flow survives authentication instead of restarting. */
-    let adopted = 0;
-    if (ctx.guestToken) {
-      const r = await c.query(
-        `UPDATE trip_seats SET hold_by = $1, hold_guest_token = NULL, updated_at = now()
-          WHERE hold_guest_token = $2 AND status = 'HELD' AND hold_expires_at > now()`,
-        [cred.id, ctx.guestToken]);
-      adopted = r.rowCount ?? 0;
-    }
+    /* F-08: only a verified student may transfer guest holds. The same trip
+     * admission lock used by holdSeat makes the five-seat basket cap atomic
+     * across concurrent holds and sign-ins. */
+    const adopted = ctx.guestToken && cred.role === 'STUDENT' && cred.email_verified_at
+      ? await adoptGuestHolds(c, cred.id, ctx.guestToken) : 0;
 
     await audit(c, { actorId: cred.id, ip: ctx.ip }, 'auth.signin', 'user', cred.id,
       null, adopted ? `${adopted} held seat(s) adopted` : null, null);
@@ -331,13 +382,19 @@ export async function requestPasswordReset(
 export async function resetPassword(code: string, password: string): Promise<{ ok: true }> {
   if (!password || password.length < 8)
     throw new AppError('VALIDATION', 'Use at least 8 characters');
-  const hash = await argon2.hash(password, ARGON2);
+  const codeHash = sha256((code ?? '').trim().toUpperCase());
+  // Reject arbitrary/expired codes before spending KDF resources. The locked
+  // lookup below still consumes the code atomically after hashing.
+  const { rows: [valid] } = await query(
+    'SELECT id FROM password_resets WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now()', [codeHash]);
+  if (!valid) throw new AppError('INVALID', 'That reset link has expired');
+  const hash = await hashPassword(password);
 
   return tx(async (c) => {
     const { rows: [r] } = await c.query(
       `SELECT id, user_id FROM password_resets
         WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()
-        FOR UPDATE`, [sha256((code ?? '').trim().toUpperCase())]);
+        FOR UPDATE`, [codeHash]);
     if (!r) throw new AppError('INVALID', 'That reset link has expired');
 
     await c.query('UPDATE password_resets SET used_at = now() WHERE id = $1', [r.id]);
@@ -361,10 +418,10 @@ export async function changePassword(
     throw new AppError('VALIDATION', 'Use at least 8 characters');
   const { rows: [c0] } = await query(
     'SELECT password_hash FROM user_credentials WHERE user_id = $1', [userId]);
-  if (!c0 || !(await argon2.verify(c0.password_hash, currentPassword).catch(() => false)))
+  if (!c0 || !(await verifyPassword(c0.password_hash, currentPassword)))
     throw new AppError('INVALID_CREDENTIALS', 'Your current password is incorrect');
 
-  const hash = await argon2.hash(nextPassword, ARGON2);
+  const hash = await hashPassword(nextPassword);
   return tx(async (c) => {
     await c.query('UPDATE user_credentials SET password_hash = $1, updated_at = now() WHERE user_id = $2',
       [hash, userId]);
