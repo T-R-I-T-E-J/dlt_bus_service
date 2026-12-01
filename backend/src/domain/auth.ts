@@ -21,6 +21,7 @@ import { audit } from './audit.ts';
 import { AppError } from './errors.ts';
 import { sendEmail } from '../integrations/email/index.ts';
 import { withPasswordWork } from './password-work.ts';
+import { MAX_SEATS_PER_BOOKING } from './seats.ts';
 
 /* ---------------------------------------------------------------- config */
 
@@ -187,7 +188,9 @@ export async function resendVerification(userId: string): Promise<{ sent: true }
   });
 }
 
-export async function verifyEmail(code: string): Promise<PublicUser> {
+export async function verifyEmail(
+  code: string, ctx: { guestToken?: string | null } = {}
+): Promise<PublicUser> {
   return tx(async (c) => {
     const { rows: [v] } = await c.query(
       `SELECT id, user_id FROM email_verifications
@@ -198,8 +201,44 @@ export async function verifyEmail(code: string): Promise<PublicUser> {
     await c.query('UPDATE email_verifications SET used_at = now() WHERE id = $1', [v.id]);
     await c.query('UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = $1', [v.user_id]);
     await audit(c, { actorId: v.user_id }, 'auth.email_verified', 'user', v.user_id, 'false', 'true', null);
+    /* A student who signed up mid-booking kept their guest cookie (see the
+     * login route); the seats they picked now become theirs, within the cap. */
+    if (ctx.guestToken) {
+      const { rows: [u] } = await c.query('SELECT role FROM users WHERE id = $1', [v.user_id]);
+      if (u?.role === 'STUDENT') await adoptGuestHolds(c, v.user_id, ctx.guestToken);
+    }
     return publicUser(c, v.user_id);
   });
+}
+
+/* Guest holds become an account's only for a verified student, and only while
+ * account + guest stay within the five-seat basket for that trip. The same trip
+ * admission lock as holdSeat makes the cap atomic across concurrent holds,
+ * sign-ins and verifications. A transfer over the cap is skipped and those
+ * guest holds expire normally. Returns the number of seats moved. */
+async function adoptGuestHolds(c: any, userId: string, guestToken: string): Promise<number> {
+  let adopted = 0;
+  const { rows: trips } = await c.query(
+    `SELECT DISTINCT trip_id FROM trip_seats
+      WHERE hold_guest_token = $1 AND status = 'HELD' AND hold_expires_at > now()
+      ORDER BY trip_id`, [guestToken]);
+  for (const { trip_id } of trips) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('dlt:hold-budget:' || $1,0))", [trip_id]);
+    const { rows: [counts] } = await c.query(
+      `SELECT count(*) FILTER (WHERE hold_by = $2)::int AS account_held,
+              count(*) FILTER (WHERE hold_guest_token = $3)::int AS guest_held
+         FROM trip_seats WHERE trip_id = $1 AND status = 'HELD'
+           AND hold_expires_at > now()`, [trip_id, userId, guestToken]);
+    if (!counts.guest_held || counts.account_held + counts.guest_held > MAX_SEATS_PER_BOOKING)
+      continue;
+    const r = await c.query(
+      `UPDATE trip_seats SET hold_by = $1, hold_guest_token = NULL, updated_at = now()
+        WHERE trip_id = $2 AND hold_guest_token = $3
+          AND status = 'HELD' AND hold_expires_at > now()`,
+      [userId, trip_id, guestToken]);
+    adopted += r.rowCount ?? 0;
+  }
+  return adopted;
 }
 
 /* ---------------------------------------------------------------- login */
@@ -229,7 +268,7 @@ export async function signIn(
   }
 
   const { rows: [cred] } = await query(
-    `SELECT u.id, u.status, c.password_hash
+    `SELECT u.id, u.status, u.role, u.email_verified_at, c.password_hash
        FROM users u LEFT JOIN user_credentials c ON c.user_id = u.id
       WHERE u.email = $1`, [email]);
 
@@ -264,16 +303,11 @@ export async function signIn(
       [cred.id, sha256(raw), String(SESSION_TTL_DAYS), ctx.ip ?? null, ctx.userAgent ?? null]
     );
 
-    /* F-08: seats held anonymously become this student's on sign-in, so the
-     * booking flow survives authentication instead of restarting. */
-    let adopted = 0;
-    if (ctx.guestToken) {
-      const r = await c.query(
-        `UPDATE trip_seats SET hold_by = $1, hold_guest_token = NULL, updated_at = now()
-          WHERE hold_guest_token = $2 AND status = 'HELD' AND hold_expires_at > now()`,
-        [cred.id, ctx.guestToken]);
-      adopted = r.rowCount ?? 0;
-    }
+    /* F-08: only a verified student may transfer guest holds. The same trip
+     * admission lock used by holdSeat makes the five-seat basket cap atomic
+     * across concurrent holds and sign-ins. */
+    const adopted = ctx.guestToken && cred.role === 'STUDENT' && cred.email_verified_at
+      ? await adoptGuestHolds(c, cred.id, ctx.guestToken) : 0;
 
     await audit(c, { actorId: cred.id, ip: ctx.ip }, 'auth.signin', 'user', cred.id,
       null, adopted ? `${adopted} held seat(s) adopted` : null, null);

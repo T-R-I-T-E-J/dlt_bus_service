@@ -19,6 +19,11 @@ const TRIP_DETAIL_TTL = Number(process.env.TRIP_DETAIL_CACHE_TTL_SECONDS ?? 30);
  * gets an opaque guest token in an HttpOnly cookie; sign-in adopts whatever it
  * holds (F-08), so authenticating mid-booking no longer loses the basket. */
 function holderOf(req: Request, res: any): seats.Holder {
+  const guest = req.cookies?.[GUEST_COOKIE];
+  /* Unverified students hold nothing as an account; until they verify, the
+   * seats their browser picked are still guest holds they may release. */
+  if (req.session && req.session.role === 'STUDENT' && !req.session.emailVerified && guest)
+    return { guestToken: guest, ip: req.ip };
   if (req.session) return { userId: req.session.userId, ip: req.ip };
   let g = req.cookies?.[GUEST_COOKIE];
   if (!g) {
@@ -70,8 +75,9 @@ router.get('/trips/:id', async (req, res, next) => {
 router.get('/trips/:id/seats', async (req, res, next) => {
   try {
     const id = UUID.parse(req.params.id);
-    const holder = req.session ? { userId: req.session.userId }
-      : (req.cookies?.[GUEST_COOKIE] ? { guestToken: req.cookies[GUEST_COOKIE] } : null);
+    const guest = req.cookies?.[GUEST_COOKIE];
+    const holder = req.session ? { userId: req.session.userId, ...(guest ? { guestToken: guest } : {}) }
+      : (guest ? { guestToken: guest } : null);
     const [rows, held] = await Promise.all([
       seats.seatMap(id, holder),
       holder ? seats.myHeld(id, holder) : Promise.resolve([]),
