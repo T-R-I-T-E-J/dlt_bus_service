@@ -34,7 +34,7 @@
     "@types/node": "^22.10.2",
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.11.10",
-    "typescript": "^5.8.2"
+    "typescript": "^7.0.2"
   },
   "overrides": {
     "qs": "^6.16.1"
