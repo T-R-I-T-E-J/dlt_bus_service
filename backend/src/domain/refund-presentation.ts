@@ -12,6 +12,9 @@ export function presentRefund<T extends { status: string; providerRefundId?: str
 
 export function safeCsvCell(value: unknown): string {
   let text = value == null ? '' : String(value);
-  if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
+  /* OWASP CSV injection: neutralise a cell a spreadsheet could run as a
+   * formula - one starting with = + - @, a tab or a carriage return, even after
+   * leading whitespace. Exports include text typed by students and voters. */
+  if (/^[\t\r\n]|^\s*[=+@-]/.test(text)) text = "'" + text;
   return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }

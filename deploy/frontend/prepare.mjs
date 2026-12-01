@@ -3,11 +3,11 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publishPage, stripJsComments } from './page-publish.mjs';
+import { publishPage, stripJsComments, precompileLogic, inlineScriptHashes } from './page-publish.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
-const options = { domain: 'dltservices.tech', alias: '', 'api-origin': '', out: '' };
+const options = { domain: 'dltservices.tech', alias: '', 'api-origin': '', out: '', csp: 'report' };
 const preview = args.includes('--preview');
 for (let i = 0; i < args.length;) {
   if (args[i] === '--preview') { i += 1; continue; }
@@ -30,6 +30,8 @@ const localApi = api && api.protocol === 'http:' && api.hostname === '127.0.0.1'
 if (api && ((!localApi && (api.protocol !== 'https:' || !validDomain.test(api.hostname))) || api.username || api.password || api.pathname !== '/' || api.search || api.hash))
   throw new Error('--api-origin must be http://127.0.0.1:PORT or a public HTTPS origin, without credentials, path or query.');
 if (!options.out) throw new Error('--out is required; use a new directory for each release.');
+if (!['report', 'enforce'].includes(options.csp))
+  throw new Error('--csp must be "report" (Report-Only, the default) or "enforce".');
 const out = resolve(options.out);
 // mkdir without recursive refuses to overwrite an existing release.
 await mkdir(out);
@@ -39,6 +41,7 @@ const pages = ['Homepage', 'Booking', 'Dashboard', 'Account', 'Admin', 'Policies
   .map(name => `DLT ${name}.dc.html`);
 const files = [...pages, '404.html', 'dlt-client.js', 'dlt-qr.js', 'journey.js',
   'jsqr.vendor.js', 'support.js', 'dlt-mobile.css', 'favicon.svg', 'robots.txt', 'sitemap.xml'];
+const inlineHashes = new Set();
 for (const file of files) {
   let contents = await readFile(join(repo, file), 'utf8');
   if (/\.(html|xml|txt)$/.test(file)) {
@@ -49,7 +52,13 @@ for (const file of files) {
   }
   // What visitors and scrapers are served: no raw template, no internal comments.
   const page = /^DLT (\w+)\.dc\.html$/.exec(file);
-  if (page) contents = publishPage(contents, page[1]);
+  if (page) {
+    const compiled = precompileLogic(publishPage(contents, page[1]), page[1]);
+    contents = compiled.html;
+    await mkdir(join(publicDir, 'dc-logic'), { recursive: true });
+    await writeFile(join(publicDir, compiled.file.path), compiled.file.contents);
+    for (const h of inlineScriptHashes(contents)) inlineHashes.add(h);
+  }
   if (['dlt-client.js', 'dlt-qr.js', 'journey.js'].includes(file)) contents = stripJsComments(contents);
   await writeFile(join(publicDir, file), contents);
 }
@@ -57,6 +66,36 @@ for (const folder of ['assets', 'vendor'])
   await cp(join(repo, folder), join(publicDir, folder), { recursive: true, dereference: false });
 
 const names = [options.domain, options.alias].filter(Boolean).join(' ');
+
+/* Content Security Policy, derived from what the published pages load:
+ * React from unpkg (with SRI), Razorpay Checkout (script, iframe, API),
+ * Google Fonts, and this origin. No 'unsafe-eval': page logic is precompiled
+ * above. Inline executable scripts are allowed by hash only. Styles keep
+ * 'unsafe-inline' because the templates use style attributes and the runtime
+ * inserts <style> elements; scripts do not. Staged as Report-Only by default. */
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' https://unpkg.com https://checkout.razorpay.com " + [...inlineHashes].sort().join(' '),
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https://*.razorpay.com",
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://api.razorpay.com",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests",
+  "report-uri /api/csp-report",
+].join('; ');
+const cspHeader = options.csp === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
+/* Only the camera is used (Admin QR scanning, this origin). Payment is
+ * delegated to Razorpay's checkout frame. Everything else is switched off. */
+const permissionsPolicy = 'camera=(self), microphone=(), geolocation=(), payment=(self "https://api.razorpay.com"), '
+  + 'usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), '
+  + 'display-capture=(), screen-wake-lock=(), publickey-credentials-get=(), browsing-topics=()';
+await writeFile(join(out, 'security-headers.txt'), `${cspHeader}: ${csp}\nPermissions-Policy: ${permissionsPolicy}\n`);
 if (preview) {
   await writeFile(join(out, 'nginx-preview.conf'), `# Static preview only. No backend or database connection.
 server {
@@ -131,6 +170,8 @@ server {
     add_header Referrer-Policy strict-origin-when-cross-origin always;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header Cache-Control "no-cache" always;
+    add_header ${cspHeader} "${csp}" always;
+    add_header Permissions-Policy '${permissionsPolicy}' always;
 
     # Preserve /api and query strings. The VPS API uses a loopback-only port.
     location ^~ /api/ {

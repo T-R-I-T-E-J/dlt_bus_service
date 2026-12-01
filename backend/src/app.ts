@@ -18,6 +18,7 @@ import tripRoutes from './http/trips.routes.ts';
 import pollRoutes from './http/polls.routes.ts';
 import bookingRoutes from './http/bookings.routes.ts';
 import boardingRoutes from './http/boarding.routes.ts';
+import cspReportRoutes from './http/csp-report.routes.ts';
 import adminRoutes from './http/admin.routes.ts';
 import { sweepExpiredHolds } from './domain/seats.ts';
 import { processPendingEvents, reconcilePendingPayments, dispatchPendingRefunds, automaticRefundsEnabled } from './domain/payments.ts';
@@ -95,6 +96,9 @@ export function createApp() {
    * bookings.routes.ts for why it cannot be a router-level middleware here. */
   app.use('/api', bookingRoutes(provider));
 
+  /* Before the JSON parser: CSP reports arrive as application/csp-report. */
+  app.use('/api', cspReportRoutes);
+
   app.use(express.json({ limit: '64kb' }));
 
   app.use('/api', authRoutes);
@@ -103,7 +107,14 @@ export function createApp() {
   app.use('/api', boardingRoutes);
   app.use('/api', adminRoutes);
 
-  app.get('/api/health', (_req, res) => {
+  /* Health detail (providers, database version, migration count) is for the
+   * operator and the deploy scripts, which call the API directly on its
+   * loopback port. Requests arriving through the public proxy carry
+   * X-Forwarded-For and get only { ok } - no free reconnaissance. */
+  const viaPublicProxy = (req: express.Request) => req.headers['x-forwarded-for'] !== undefined;
+
+  app.get('/api/health', (req, res) => {
+    if (viaPublicProxy(req)) return res.json({ ok: true });
     res.json({
       ok: true,
       uptimeSeconds: Math.round(process.uptime()),
@@ -112,16 +123,18 @@ export function createApp() {
     });
   });
 
-  app.get('/api/healthz', (_req, res) => {
+  app.get('/api/healthz', (req, res) => {
+    if (viaPublicProxy(req)) return res.json({ ok: true });
     res.json({ ok: true, uptimeSeconds: Math.round(process.uptime()) });
   });
 
-  app.get('/api/ready', async (_req, res) => {
+  app.get('/api/ready', async (req, res) => {
     try {
       const db = await assertReady();
+      if (viaPublicProxy(req)) return res.json({ ok: true });
       res.json({ ok: true, db, email: currentTransport(), provider: provider.name });
     } catch (e) {
-      res.status(503).json({ ok: false, error: (e as Error).message });
+      res.status(503).json(viaPublicProxy(req) ? { ok: false } : { ok: false, error: (e as Error).message });
     }
   });
 
