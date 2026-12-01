@@ -448,11 +448,14 @@ export async function passesForBooking(bookingId: string, actor: Actor) {
        JOIN trips t    ON t.id = b.trip_id
        JOIN routes r   ON r.id = t.route_id
        LEFT JOIN vehicles v ON v.id = t.vehicle_id
-       /* INNER join: a passenger with no pass yet has no pass to show. The
-        * Dashboard renders its own "issued on payment" state from an empty list. */
-       JOIN boarding_passes pass ON pass.passenger_id = bp.id
-      WHERE bp.booking_id = $1
-      ORDER BY bp.seat_row_order, bp.seat_number`,
+      /* INNER join: a passenger with no pass yet has no pass to show. Once a
+       * trip has departed or completed, boarding is over and scannable pass
+       * tokens are no longer handed out — the Dashboard shows its completed
+       * state from booking.trip.status instead. */
+      JOIN boarding_passes pass ON pass.passenger_id = bp.id
+     WHERE bp.booking_id = $1
+       AND t.status NOT IN ('COMPLETED', 'DEPARTED')
+     ORDER BY bp.seat_row_order, bp.seat_number`,
     [bookingId, String(REPORTING_LEAD_MIN)]);
 
   return rows;

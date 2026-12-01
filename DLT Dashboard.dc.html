@@ -26,7 +26,12 @@
     font-family: 'Archivo', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased; text-wrap: pretty; }
   a { color: #0E4B34; text-decoration: none; }
-  a:hover { color: #0E1014; }
+  @media (hover: hover) {
+    a:hover { color: #0E1014; }
+    [data-completed-cta]:hover { background: #1C2420 !important; color: #F7F5F0 !important; }
+    [data-completed-receipt]:hover { border-color: #0E1014 !important; background: #FAF8F4 !important; }
+  }
+  ::selection { background: #0E4B34; color: #F7F5F0; }
   input, button, textarea, select { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid #0E4B34; outline-offset: 2px; }
   @keyframes dltRise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -143,7 +148,7 @@
 
   <sc-if value="{{ noUpcoming }}" hint-placeholder-val="{{ false }}">
   <section style="border:1px solid rgba(14,16,20,.14);border-top:2px solid #0E4B34;background:#FFFFFF;padding:clamp(24px,4vw,40px)">
-    <h2 style="margin:0;font-stretch:125%;font-weight:700;font-size:24px;letter-spacing:-.015em">Nothing booked yet</h2>
+    <h2 style="margin:0;font-stretch:125%;font-weight:700;font-size:24px;letter-spacing:-.015em">{{ noUpcomingHeading }}</h2>
     <p style="margin:10px 0 0;max-width:44ch;font-size:13.5px;line-height:1.6;color:#3D423C">{{ emptyBlurb }}</p>
     <a href="./DLT Booking.dc.html" style="display:inline-flex;align-items:center;margin:20px 0 0;background:#0E1014;color:#F7F5F0;padding:14px 20px;border-radius:2px;font-size:13.5px;font-weight:600;min-height:48px;box-sizing:border-box">Book a seat</a>
   </section>
@@ -164,7 +169,7 @@
 
   <!-- RECEIPT -->
   <sc-if value="{{ receiptOpen }}" hint-placeholder-val="{{ false }}">
-  <section aria-label="Payment receipt" style="margin:14px 0 0;border:1px solid rgba(14,16,20,.16);background:#FFFFFF;animation:dltRise .28s ease">
+  <section ref="{{ receiptPanelRef }}" aria-label="Payment receipt" style="margin:14px 0 0;border:1px solid rgba(14,16,20,.16);background:#FFFFFF;scroll-margin-top:84px;animation:dltRise .28s ease">
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:15px 20px;border-bottom:1px solid rgba(14,16,20,.12)">
       <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Receipt · {{ receiptCode }}</span>
       <button type="button" onClick="{{ closeReceipt }}" style="background:none;border:0;padding:8px;font-size:15px;color:#4A4F49;cursor:pointer;min-height:44px;min-width:44px" aria-label="Close receipt">×</button>
@@ -248,11 +253,13 @@
 
 <!-- BOARDING PASS -->
 <aside id="boarding-pass" data-m="pass" ref="{{ passPanelRef }}" aria-label="Boarding pass" style="position:sticky;top:84px;scroll-margin-top:84px">
+  <sc-if value="{{ hasPassBookings }}" hint-placeholder-val="{{ true }}">
   <label class="dlt-pass-picker">Choose booking
     <select aria-label="Booking for boarding pass" value="{{ passBookingId }}" onChange="{{ onPassBooking }}">
       <sc-for list="{{ passBookingOptions }}" as="b" hint-placeholder-count="2"><option value="{{ b.id }}">{{ b.label }}</option></sc-for>
     </select>
   </label>
+  </sc-if>
   <sc-if value="{{ passOpen }}" hint-placeholder-val="{{ true }}">
   <div style="border:1px solid rgba(14,16,20,.16);background:#FFFFFF;animation:dltRise .3s ease">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(14,16,20,.12)">
@@ -303,6 +310,24 @@
       </dl>
 
       <p data-m="noprint" style="margin:12px 0 0;font-size:11.5px;line-height:1.5;color:#5F6560">{{ passNote }}</p>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ passCompleted }}" hint-placeholder-val="{{ false }}">
+  <div data-pass-completed role="status" style="border:1px solid rgba(14,16,20,.16);border-top:2px solid #0E4B34;background:#FFFFFF;animation:dltRise .28s ease">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(14,16,20,.12)">
+      <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Journey status</span>
+      <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#0E4B34;background:#EEF3EE;padding:4px 8px;border-radius:2px">{{ completedState }}</span>
+    </div>
+    <div style="padding:22px 18px 20px">
+      <h3 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(20px,2.2vw,23px);line-height:1.12;letter-spacing:-.018em;color:#0E1014">{{ completedHeading }}</h3>
+      <div style="margin:10px 0 0;padding:10px 12px;background:#F7F5F0;border-left:2px solid #0E4B34;font-family:'Martian Mono',monospace;font-size:10.5px;line-height:1.55;letter-spacing:.03em;color:#3D423C;font-variant-numeric:tabular-nums">{{ completedMeta }}</div>
+      <p style="margin:14px 0 0;font-size:13.5px;line-height:1.6;color:#4A4F49">{{ completedBody }}</p>
+      <div data-m="noprint" style="margin:18px 0 0;display:flex;flex-wrap:wrap;gap:9px">
+        <a data-completed-cta href="./DLT Booking.dc.html" style="flex:1 1 132px;display:inline-flex;align-items:center;justify-content:center;background:#0E1014;color:#F7F5F0;padding:12px 16px;border-radius:2px;font-size:13.5px;font-weight:600;min-height:48px;box-sizing:border-box;text-align:center">Book a seat</a>
+        <button data-completed-receipt type="button" onClick="{{ openCompletedReceipt }}" style="flex:1 1 120px;background:none;border:1px solid rgba(14,16,20,.22);color:#0E1014;padding:12px 16px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:48px">View receipt</button>
+      </div>
     </div>
   </div>
   </sc-if>
@@ -424,14 +449,16 @@ class Component extends DCLogic {
   }
 
   /** M-1: the passes for the active booking. The ONLY route that returns a
-      qr_token, and the server checks ownership on it. */
+      qr_token, and the server checks ownership on it. Completed and departed
+      trips never load or display a boarding pass. */
   async _loadPasses() {
     const request = this._passRequest = (this._passRequest || 0) + 1;
     const b = this._activeBooking();
-    this.setState(s => ({ passesLoading: !!b, passesError: null,
+    const finished = this._isCompleted(b);
+    this.setState(s => ({ passesLoading: !!(b && !finished), passesError: null,
       data: Object.assign({}, s.data, { passes: [], passesBookingId: null }) }));
-    if (!b) return;
-    const current = () => request === this._passRequest && this._activeBooking()?.id === b.id;
+    if (!b || finished) return;
+    const current = () => request === this._passRequest && this._activeBooking()?.id === b.id && !this._isCompleted(this._activeBooking());
     try {
       const passes = await DLT.boarding.passesFor(b.id);
       if (!current()) return;
@@ -453,7 +480,9 @@ class Component extends DCLogic {
     this.setState({ activeBookingId: id, paxIndex: 0, passOpen: !receipt,
       receiptOpen: receipt, cancelOpen: false }, () => {
       this._loadPasses().then(() => {
-        if (!receipt && this._activeBooking()?.id === id)
+        if (receipt)
+          this._receiptPanel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        else if (this._activeBooking()?.id === id)
           this._passPanel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       });
     });
@@ -496,6 +525,10 @@ class Component extends DCLogic {
     return 'Upcoming';
   }
 
+  _isCompleted(b) {
+    return !!(b && this._bucket(b) === 'Completed');
+  }
+
   _all() { return this.state.data.bookings || []; }
 
   _activeBooking() {
@@ -509,7 +542,8 @@ class Component extends DCLogic {
 
   _passes() {
     const active = this._activeBooking();
-    return active && this.state.data.passesBookingId === active.id
+    if (!active || this._isCompleted(active)) return [];
+    return this.state.data.passesBookingId === active.id
       ? this.state.data.passes || [] : [];
   }
 
@@ -650,13 +684,14 @@ class Component extends DCLogic {
     const st = this.state;
     const EMPTY = {
       filters: [], rows: [], banners: [], upcomingFacts: [],
-      passengers: [], passFacts: [], receiptRows: [],
+      passengers: [], passFacts: [], receiptRows: [], passBookingOptions: [],
+      hasPassBookings: false, passCompleted: false,
     };
 
     if (!st.ready || (st.loading && !(st.data.bookings || []).length)) {
       return Object.assign({}, EMPTY, {
         signedIn: false, signedOut: false, initials: '··',
-        passClosed: true, passOpen: false, canOpenPass: false, openPass: () => {},
+        passClosed: true, passOpen: false, passCompleted: false, canOpenPass: false, openPass: () => {},
         passClosedCopy: 'Loading your trips…',
         notice: null, error: null,
       });
@@ -669,7 +704,7 @@ class Component extends DCLogic {
       return Object.assign({}, EMPTY, {
         signedIn: false, signedOut: true,
         initials: me ? me.name.slice(0, 2).toUpperCase() : '··',
-        passOpen: false, passClosed: false, canOpenPass: false, openPass: () => {},
+        passOpen: false, passClosed: false, passCompleted: false, canOpenPass: false, openPass: () => {},
         notice: st.notice, error: st.error,
       });
     }
@@ -782,11 +817,21 @@ class Component extends DCLogic {
     });
 
     /* ---- passes ---- */
+    const tripFinished = this._isCompleted(active);
     const passes = this._passes();
     const idx = Math.min(st.paxIndex, Math.max(0, passes.length - 1));
     const p = passes[idx] || null;
-    const passable = !!active && passes.length > 0;
+    const passable = !!active && !tripFinished && passes.length > 0;
+    const showPass = st.passOpen && passable;
+    const showCompleted = !!active && tripFinished;
     const passFare = p ? DLT.fare.split(p.fareShare) : null;
+    const passBookingOptions = all.filter(b => b.trip).map(b => ({
+      id: b.id,
+      label: b.code + ' · ' + DLT.fmt.when(b.trip.departureAt) + ' · ' +
+        (this._isCompleted(b)
+          ? (b.trip.status === 'DEPARTED' ? 'departed' : 'completed')
+          : b.status.replace(/_/g, ' ').toLowerCase()),
+    }));
 
     /* ---- receipt, composed from the booking the server already returned ----
        M-2/M-3 put paidAt and the refund ROWS on that response, so there is no
@@ -822,6 +867,8 @@ class Component extends DCLogic {
           ? (upcoming.passengers || []).length + ((upcoming.passengers || []).length === 1 ? ' seat' : ' seats') + ' on the ' +
             DLT.fmt.relativeDay(upcoming.trip.departureAt) + ' ' + DLT.fmt.time(upcoming.trip.departureAt) + ' departure. Passes are ready.'
           : 'We are confirming a payment. Nothing else for you to do.')
+        : counts.Completed > 0
+          ? 'Your last trip has been completed.' + (openTrips.length ? ' ' + openTrips.length + ' departures are open on your route.' : '')
         : openTrips.length ? 'No trips booked. ' + openTrips.length + ' departures are open on your route.'
         : 'No trips booked, and no departures are open right now.',
       notice: st.notice, error: st.error,
@@ -830,6 +877,7 @@ class Component extends DCLogic {
       banners,
 
       hasUpcoming: !!upcoming, noUpcoming: !upcoming,
+      noUpcomingHeading: counts.Completed > 0 ? 'No upcoming trip booked' : 'Nothing booked yet',
       emptyBlurb: openTrips.length
         ? openTrips.length + ' departures are open on Woxsen → Miyapur at ₹' + (DLT.fare.split(openTrips[0].price)?.base ?? '—') + ' a seat (excluding tax). Your details are saved, so booking takes about a minute.'
         : 'No departures are open yet. Ask to be notified and we will message you when bookings open.',
@@ -870,6 +918,7 @@ class Component extends DCLogic {
       confirmCancel: this.confirmCancel,
 
       receiptOpen: st.receiptOpen && !!receipt,
+      receiptPanelRef: el => { this._receiptPanel = el; },
       closeReceipt: () => this.setState({ receiptOpen: false }),
       openReceipt: () => this.setState({ receiptOpen: true, cancelOpen: false }),
       receiptCode: receipt ? receipt.bookingCode : '',
@@ -913,12 +962,34 @@ class Component extends DCLogic {
 
       openTripsLabel: openTrips.length
         ? '₹' + (DLT.fare.split(openTrips[0].price)?.base ?? '—') + ' excluding tax · ' + openTrips.length + ' dates open' : 'No dates open',
-      passCount: passes.length
+      passCount: showCompleted
+        ? (active.trip.status === 'DEPARTED' ? 'Departed · ' : 'Completed · ') + DLT.fmt.date(active.trip.departureAt)
+        : passes.length
         ? passes.length + (passes.length === 1 ? ' pass' : ' passes') + ' · ' + DLT.fmt.date(passes[0].departureAt)
         : 'No passes yet',
 
-      passOpen: st.passOpen && passable, passClosed: !(st.passOpen && passable),
-      canOpenPass: passable || (!!active && !st.passesLoading),
+      hasPassBookings: passBookingOptions.length > 0,
+      passOpen: showPass,
+      passCompleted: showCompleted,
+      passClosed: !showPass && !showCompleted,
+      completedState: showCompleted ? (active.trip.status === 'DEPARTED' ? 'Departed' : 'Completed') : '',
+      completedHeading: showCompleted
+        ? (active.trip.status === 'DEPARTED' ? 'Bus has departed' : 'Trip has been completed')
+        : '',
+      completedMeta: showCompleted ? [
+        active.code,
+        DLT.fmt.when(active.trip.departureAt),
+        (active.passengers || []).length
+          ? ((active.passengers.length === 1 ? 'Seat ' : 'Seats ') + active.passengers.map(x => x.seatNumber).join(', '))
+          : null,
+      ].filter(Boolean).join(' · ') : '',
+      completedBody: showCompleted
+        ? (active.trip.status === 'DEPARTED'
+          ? 'Boarding for this departure has closed and the coach is on its way, so the boarding pass is closed.'
+          : 'This journey has finished, so the boarding pass is closed. Your booking record and payment receipt remain saved.')
+        : '',
+      openCompletedReceipt: () => active && this.selectBooking(active.id, true),
+      canOpenPass: !showCompleted && (passable || (!!active && !st.passesLoading)),
       passOpenLabel: st.passesError ? 'Retry loading tickets' : 'Show passes',
       passPanelRef: el => { this._passPanel = el; },
       passClosedCopy: st.passesLoading ? 'Loading tickets for ' + active.code + '…'
@@ -964,7 +1035,7 @@ class Component extends DCLogic {
         ? 'Cancelled passes stay visible for your records but fail at the scanner.'
         : 'All departure times are IST (India). Download this ticket to Files or Photos before travelling. Show its QR offline at the door. One scan per passenger; cancelled passes remain invalid.',
       passBookingId: active ? active.id : '',
-      passBookingOptions: all.filter(b => b.trip).map(b => ({id:b.id,label:b.code+' · '+DLT.fmt.when(b.trip.departureAt)+' · '+b.status.replace(/_/g,' ').toLowerCase()})),
+      passBookingOptions,
       onPassBooking: e => this.selectBooking(e.target.value),
       passDeparture: p ? DLT.fmt.when(p.departureAt) : active && active.trip ? DLT.fmt.when(active.trip.departureAt) : '—',
       qrRef: el => { this._cv = el; if (el) this._paint(); },
