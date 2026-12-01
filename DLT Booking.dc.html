@@ -427,6 +427,10 @@
               <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Phone</span>
               <input type="tel" id="booking-auth-phone" name="phone" value="{{ authPhone }}" onChange="{{ onAuthPhone }}" autocomplete="tel" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
             </label>
+            <label style="display:block">
+              <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
+              <input type="text" id="booking-auth-student-id" name="studentId" value="{{ authStudentId }}" onChange="{{ onAuthStudentId }}" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
+            </label>
           </sc-if>
           <label style="display:block">
             <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Email</span>
@@ -724,8 +728,8 @@ class Component extends DCLogic {  state = {
     pax: {}, open: 0, touched: false, contact: null,
     error: null, notice: null, busy: false, tick: 0, reprice: null,
     bookingId: null, paymentId: null, orderId: null,
-    notifyContact: '', notified: null,
-    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '',
+    notifyContact: null, notified: null,
+    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '', authStudentId: '',
     verifyCode: '', verifySent: null, resendUntil: 0,
     lastOutcome: null,
     /* Server-state container, empty until _load() fills it. renderVals() reads
@@ -1095,7 +1099,16 @@ class Component extends DCLogic {  state = {
       this.setState({ touched: true, error: 'Enter a valid booking contact number.' });
       return;
     }
-    this.setState({ touched: true, contact: contact, step: 'review', error: null });
+    const next = { touched: true, contact: contact, step: 'review', error: null };
+    /* Signed out: the account is usually the first passenger's, so sign-up
+       starts from details already typed - shown, editable, never overwritten. */
+    if (!DLT.auth.current() && first) {
+      const p1 = this.paxFor(first.seatNumber);
+      if (!this.state.authName) next.authName = p1.name;
+      if (!this.state.authPhone) next.authPhone = p1.phone;
+      if (!this.state.authStudentId) next.authStudentId = p1.studentId;
+    }
+    this.setState(next);
   };
 
   /* The basket, as the server reported it in the seat-map response. */
@@ -1122,7 +1135,8 @@ class Component extends DCLogic {  state = {
     try {
       if (st.authMode === 'signup') {
         await DLT.auth.signUp({ name: st.authName, email: st.authEmail,
-          password: st.authPassword, phone: st.authPhone });
+          password: st.authPassword, phone: st.authPhone,
+          studentId: String(st.authStudentId || '').trim() || undefined });
         await DLT.auth.signIn(st.authEmail, st.authPassword);
       } else {
         await DLT.auth.signIn(st.authEmail, st.authPassword);
@@ -1267,15 +1281,39 @@ class Component extends DCLogic {  state = {
     }
     finally { this._paymentInFlight = false; this.setState({ busy: false }); }
   };
-  acceptReprice = async () => {
+  /* One request per action, however many times a button is tapped. */
+  _once = async (key, work) => {
+    this._inFlight = this._inFlight || {};
+    if (this._inFlight[key]) return;
+    this._inFlight[key] = true;
+    try { return await work(); }
+    finally { this._inFlight[key] = false; }
+  };
+
+  acceptReprice = () => this._once('reprice', async () => {
     try {
       await DLT.bookings.acceptPrice(this.state.bookingId);
       this.setState({ reprice: null, error: null });
       this.startPayment();
     } catch (e) { this.fail(e); }
-  };
+  });
 
-  claimSeat = async (entryId) => {
+  declineSeat = (entryId) => this._once('decline', async () => {
+    try {
+      await DLT.waitlist.decline(entryId);
+      this.setState({ waitlist: null, error: null });
+      this._load({ quiet: true });
+    } catch (e) { this.fail(e); }
+  });
+
+  notifyMe = (email) => this._once('notify', async () => {
+    try {
+      const rec = await DLT.notifications.requestNotify({ tripId: this.state.tripId || null, email: email });
+      this.setState({ notified: { alreadyRequested: rec.alreadyRequested }, error: null });
+    } catch (e) { this.fail(e); }
+  });
+
+  claimSeat = (entryId) => this._once('claim', async () => {
     try {
       const seat = await DLT.waitlist.claim(entryId);
       const entry = (this.state.data.waits || []).filter(w => w.id === entryId)[0];
@@ -1284,7 +1322,7 @@ class Component extends DCLogic {  state = {
         notice: 'Your place is held for you. Add passenger details to confirm.' },
         () => { this._load(); this._watchSeats(true); });
     } catch (e) { this.fail(e); }
-  };
+  });
 
   retryPay = () => {
     /* A new attempt gets a new Idempotency-Key scope, so this is a genuine
@@ -1603,6 +1641,8 @@ class Component extends DCLogic {  state = {
       onAuthName: e => this.setState({ authName: e.target.value }),
       onAuthEmail: e => this.setState({ authEmail: e.target.value }),
       onAuthPhone: e => this.setState({ authPhone: e.target.value }),
+      authStudentId: st.authStudentId,
+      onAuthStudentId: e => this.setState({ authStudentId: e.target.value }),
       onAuthPassword: e => this.setState({ authPassword: e.target.value }),
       doAuth: this.doAuth,
       /* Demo credentials removed: they must never appear on a production pay
@@ -1661,11 +1701,7 @@ class Component extends DCLogic {  state = {
       claimClock: waitOffer ? DLT.fmt.countdown(Math.max(0, offerLeft(waitOffer))) : '',
       claimSeatNumber: waitOffer && waitOffer.seatNumber ? waitOffer.seatNumber : '',
       claimSeat: () => waitOffer && this.claimSeat(waitOffer.id),
-      declineSeat: () => {
-        DLT.waitlist.decline(waitOffer.id)
-          .then(() => { this.setState({ waitlist: null, error: null }); this._load({ quiet: true }); })
-          .catch(this.fail);
-      },
+      declineSeat: () => waitOffer && this.declineSeat(waitOffer.id),
       waitlistCopy: waitOffer
         ? (waitOffer.status === 'CLAIMED'
           ? 'Your place is held for you. Finish the booking before the window closes or it passes to the next student.'
@@ -1681,7 +1717,7 @@ class Component extends DCLogic {  state = {
             ? 'You are already on the list for this route — we will email you when bookings open.'
             : 'Noted — we will email you when bookings open. Operations can see the request.')
         : '',
-      notifyContact: st.notifyContact,
+      notifyContact: st.notifyContact ?? (me && me.email ? me.email : ''),
       /* WhatsApp Business chat. A plain external link — no channel selector, no
          phone field, no stored request. */
       whatsappUrl: 'https://wa.me/message/SIRNC3QVOEFLO1',
@@ -1694,11 +1730,9 @@ class Component extends DCLogic {  state = {
          to the DLT WhatsApp Business chat, handled by a person, with nothing
          stored — so it is not submitted through here at all. */
       notify: () => {
-        const email = (this.state.notifyContact || (me ? me.email : '')).trim();
+        const email = String(this.state.notifyContact ?? (me ? me.email : '')).trim();
         if (!email) return this.setState({ error: 'Enter an email address, or message us on WhatsApp.' });
-        DLT.notifications.requestNotify({ tripId: st.tripId || null, email: email })
-          .then(rec => this.setState({ notified: { alreadyRequested: rec.alreadyRequested }, error: null }))
-          .catch(this.fail);
+        return this.notifyMe(email);
       },
       backToTrips: () => {
         if (this._paymentInFlight) return;
