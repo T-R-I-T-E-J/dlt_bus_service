@@ -521,7 +521,9 @@ class Component extends DCLogic {
     if (['CANCELLED_BY_STUDENT', 'CANCELLED_BY_DLT'].indexOf(b.status) >= 0)
       return (b.refunds || []).some(r => r.status === 'REFUNDED') ? 'Refunded' : 'Cancelled';
     if (b.status === 'ABANDONED') return 'Cancelled';
-    if (b.trip && ['COMPLETED', 'DEPARTED'].indexOf(b.trip.status) >= 0) return 'Completed';
+    /* The server's trip.ended covers trips staff never closed: once a trip is
+       well past its estimated arrival, its pass is finished too. */
+    if (b.trip && (['COMPLETED', 'DEPARTED'].indexOf(b.trip.status) >= 0 || b.trip.ended === true)) return 'Completed';
     return 'Upcoming';
   }
 

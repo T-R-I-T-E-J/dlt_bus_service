@@ -23,7 +23,7 @@ import { query, tx } from '../db/index.ts';
 import { AppError } from './errors.ts';
 import { audit } from './audit.ts';
 import { requirePermission } from './auth.ts';
-import { REPORTING_LEAD_MIN } from './seats.ts';
+import { REPORTING_LEAD_MIN, tripEndedSql } from './seats.ts';
 import { boardingScopeFor, requireTripScope, passengerFor, bookingFor } from './authz.ts';
 import type { Actor } from './authz.ts';
 import { requireTripAction } from './trip-policy.ts';
@@ -454,7 +454,7 @@ export async function passesForBooking(bookingId: string, actor: Actor) {
        * state from booking.trip.status instead. */
       JOIN boarding_passes pass ON pass.passenger_id = bp.id
      WHERE bp.booking_id = $1
-       AND t.status NOT IN ('COMPLETED', 'DEPARTED')
+       AND NOT ${tripEndedSql('t', 'r')}
      ORDER BY bp.seat_row_order, bp.seat_number`,
     [bookingId, String(REPORTING_LEAD_MIN)]);
 
