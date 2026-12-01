@@ -159,6 +159,27 @@
     </div>
   </sc-if>
 
+  <!-- Holds, bookings and payment need a verified email (server-enforced).
+       The code is entered here so a held seat is not lost to a detour. -->
+  <sc-if value="{{ needsVerify }}" hint-placeholder-val="{{ false }}">
+    <section aria-labelledby="verify-h" style="margin:0 0 20px;border:1px solid rgba(14,16,20,.14);border-top:2px solid #B8730A;background:#FFFFFF;padding:18px 20px;animation:dltRise .25s ease">
+      <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">One step before booking</div>
+      <h2 id="verify-h" style="margin:8px 0 0;font-size:17px;font-weight:600;letter-spacing:-.01em">Verify your email</h2>
+      <p style="margin:8px 0 0;max-width:54ch;font-size:13px;line-height:1.6;color:#3D423C">Paste the code we sent to <strong style="font-weight:600;overflow-wrap:anywhere">{{ verifyEmailAddress }}</strong>. It checks itself — your seats stay held.</p>
+      <sc-if value="{{ verifySent }}" hint-placeholder-val="{{ false }}">
+        <p role="status" style="margin:10px 0 0;font-size:12.5px;line-height:1.55;color:#25322B">{{ verifySent }}</p>
+      </sc-if>
+      <div data-mobile-form style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+        <label style="display:block;flex:1 1 220px;max-width:320px">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Verification code</span>
+          <input type="text" id="booking-verify-code" name="code" aria-label="Verification code" value="{{ verifyCode }}" onChange="{{ onVerifyCode }}" onKeyDown="{{ onVerifyKey }}" placeholder="Paste code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:15px;letter-spacing:.06em;font-family:'Martian Mono',monospace" />
+        </label>
+        <button type="button" onClick="{{ verifyEmail }}" disabled="{{ busy }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ verifyCta }}</button>
+        <button type="button" onClick="{{ resendVerification }}" disabled="{{ resendWaiting }}" style="background:none;border:0;padding:11px 4px;font-size:13px;font-weight:600;color:{{ resendFg }};cursor:{{ resendCursor }};min-height:44px;border-bottom:1px solid rgba(14,75,52,.4)">{{ resendLabel }}</button>
+      </div>
+    </section>
+  </sc-if>
+
   <!-- LOADING -->
   <sc-if value="{{ atLoading }}" hint-placeholder-val="{{ true }}">
   <section aria-busy="true" aria-live="polite">
@@ -405,6 +426,10 @@
             <label style="display:block">
               <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Phone</span>
               <input type="tel" id="booking-auth-phone" name="phone" value="{{ authPhone }}" onChange="{{ onAuthPhone }}" autocomplete="tel" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
+            </label>
+            <label style="display:block">
+              <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
+              <input type="text" id="booking-auth-student-id" name="studentId" value="{{ authStudentId }}" onChange="{{ onAuthStudentId }}" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
             </label>
           </sc-if>
           <label style="display:block">
@@ -703,8 +728,9 @@ class Component extends DCLogic {  state = {
     pax: {}, open: 0, touched: false, contact: null,
     error: null, notice: null, busy: false, tick: 0, reprice: null,
     bookingId: null, paymentId: null, orderId: null,
-    notifyContact: '', notified: null,
-    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '',
+    notifyContact: null, notified: null,
+    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '', authStudentId: '',
+    verifyCode: '', verifySent: null, resendUntil: 0,
     lastOutcome: null,
     /* Server-state container, empty until _load() fills it. renderVals() reads
        st.data.* unconditionally once st.ready is true, and componentDidMount
@@ -1073,7 +1099,16 @@ class Component extends DCLogic {  state = {
       this.setState({ touched: true, error: 'Enter a valid booking contact number.' });
       return;
     }
-    this.setState({ touched: true, contact: contact, step: 'review', error: null });
+    const next = { touched: true, contact: contact, step: 'review', error: null };
+    /* Signed out: the account is usually the first passenger's, so sign-up
+       starts from details already typed - shown, editable, never overwritten. */
+    if (!DLT.auth.current() && first) {
+      const p1 = this.paxFor(first.seatNumber);
+      if (!this.state.authName) next.authName = p1.name;
+      if (!this.state.authPhone) next.authPhone = p1.phone;
+      if (!this.state.authStudentId) next.authStudentId = p1.studentId;
+    }
+    this.setState(next);
   };
 
   /* The basket, as the server reported it in the seat-map response. */
@@ -1100,16 +1135,69 @@ class Component extends DCLogic {  state = {
     try {
       if (st.authMode === 'signup') {
         await DLT.auth.signUp({ name: st.authName, email: st.authEmail,
-          password: st.authPassword, phone: st.authPhone });
+          password: st.authPassword, phone: st.authPhone,
+          studentId: String(st.authStudentId || '').trim() || undefined });
         await DLT.auth.signIn(st.authEmail, st.authPassword);
       } else {
         await DLT.auth.signIn(st.authEmail, st.authPassword);
       }
       const me = DLT.auth.current();
       if (me && me.role !== 'STUDENT') { location.href = './DLT Admin.dc.html'; return; }
-      this.setState({ busy: false, authPassword: '', contact: this.state.contact || (me ? me.phone : '') });
+      this.setState({ busy: false, authPassword: '', contact: this.state.contact || (me ? me.phone : ''),
+        verifySent: st.authMode === 'signup' && me && me.emailVerified === false
+          ? 'Account created. We sent your code to ' + me.email + ' — it can take a minute to arrive.'
+          : this.state.verifySent });
     } catch (e) { this.fail(e); }
     finally { this._authInFlight = false; }
+  };
+
+  /* The server refuses holds, bookings and checkout for an unverified student.
+     Verifying here keeps the student on this page, inside their hold. */
+  verifyEmail = async () => {
+    if (this._verifyInFlight) return;
+    const code = String(this.state.verifyCode || '').trim().toUpperCase();
+    if (!code) return this.setState({ error: 'Enter the code from the email we sent you.' });
+    this._verifyInFlight = true;
+    this.setState({ busy: true, error: null });
+    try {
+      await DLT.auth.verifyEmail(code);
+      this.setState({ busy: false, verifyCode: '', verifySent: null,
+        notice: 'Email verified. You can hold seats and pay now.' });
+    } catch (e) { this.fail(e); }
+    finally { this._verifyInFlight = false; }
+  };
+
+  /* Fast path: a pasted or autofilled code is cleaned (case, spaces, dashes)
+     and a complete 16-character code verifies itself. Each distinct code is
+     sent at most once automatically, so a wrong code is never retried in a
+     loop; the server still decides, rate-limits and expires every code, and
+     the code is never stored. Older 8-character codes use Enter or the button. */
+  onVerifyCodeInput = async (raw) => {
+    const code = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 64);
+    if (code === this.state.verifyCode) return;   // same code: keep any error on screen
+    this.setState({ verifyCode: code, error: null });
+    if (code.length === 16 && code !== this._autoVerifiedCode) {
+      this._autoVerifiedCode = code;
+      await this.verifyEmail();
+    }
+  };
+
+  onVerifyKey = async (e) => {
+    if (!e || e.key !== 'Enter') return;
+    if (e.preventDefault) e.preventDefault();
+    await this.verifyEmail();
+  };
+
+  resendVerification = async () => {
+    if (this._resendInFlight || Date.now() < (this.state.resendUntil || 0)) return;
+    this._resendInFlight = true;
+    try {
+      await DLT.auth.resendVerification();
+      const me = DLT.auth.current();
+      this.setState({ error: null, resendUntil: Date.now() + 30000,
+        verifySent: 'We sent a new code to ' + (me && me.email ? me.email : 'your email') + '. Use the newest one — it can take a minute to arrive.' });
+    } catch (e) { this.fail(e); }
+    finally { this._resendInFlight = false; }
   };
 
   startPayment = async () => {
@@ -1193,15 +1281,39 @@ class Component extends DCLogic {  state = {
     }
     finally { this._paymentInFlight = false; this.setState({ busy: false }); }
   };
-  acceptReprice = async () => {
+  /* One request per action, however many times a button is tapped. */
+  _once = async (key, work) => {
+    this._inFlight = this._inFlight || {};
+    if (this._inFlight[key]) return;
+    this._inFlight[key] = true;
+    try { return await work(); }
+    finally { this._inFlight[key] = false; }
+  };
+
+  acceptReprice = () => this._once('reprice', async () => {
     try {
       await DLT.bookings.acceptPrice(this.state.bookingId);
       this.setState({ reprice: null, error: null });
       this.startPayment();
     } catch (e) { this.fail(e); }
-  };
+  });
 
-  claimSeat = async (entryId) => {
+  declineSeat = (entryId) => this._once('decline', async () => {
+    try {
+      await DLT.waitlist.decline(entryId);
+      this.setState({ waitlist: null, error: null });
+      this._load({ quiet: true });
+    } catch (e) { this.fail(e); }
+  });
+
+  notifyMe = (email) => this._once('notify', async () => {
+    try {
+      const rec = await DLT.notifications.requestNotify({ tripId: this.state.tripId || null, email: email });
+      this.setState({ notified: { alreadyRequested: rec.alreadyRequested }, error: null });
+    } catch (e) { this.fail(e); }
+  });
+
+  claimSeat = (entryId) => this._once('claim', async () => {
     try {
       const seat = await DLT.waitlist.claim(entryId);
       const entry = (this.state.data.waits || []).filter(w => w.id === entryId)[0];
@@ -1210,7 +1322,7 @@ class Component extends DCLogic {  state = {
         notice: 'Your place is held for you. Add passenger details to confirm.' },
         () => { this._load(); this._watchSeats(true); });
     } catch (e) { this.fail(e); }
-  };
+  });
 
   retryPay = () => {
     /* A new attempt gets a new Idempotency-Key scope, so this is a genuine
@@ -1243,7 +1355,7 @@ class Component extends DCLogic {  state = {
         summaryLineAmount: '—', summaryTotal: '—', summaryGst: null,
         routeLabel: 'Woxsen <-> Miyapur', tripSummary: 'Reading live departures', primaryHint: '',
         notice: null, clearNotice: () => {}, barLine: '', repriced: false,
-        signedOut: true, signedIn: false };
+        signedOut: true, signedIn: false, needsVerify: false };
     }
 
     /* auth.current() is synchronous: the session was resolved once in boot().
@@ -1374,6 +1486,10 @@ class Component extends DCLogic {  state = {
 
     /* --- the summary's one button --- */
     const needsAuth = !me;
+    /* Only an explicit false blocks: staff are never students, and an account
+       whose status the server did not send is left to the server to judge. */
+    const needsVerify = !!me && me.role === 'STUDENT' && me.emailVerified === false;
+    const resendWait = Math.max(0, Math.ceil(((st.resendUntil || 0) - Date.now()) / 1000));
     let primaryLabel = 'Choose a departure', primaryDisabled = true, primaryHint = '';
     let onPrimary = () => {};
     if (step === 'trips') {
@@ -1395,12 +1511,13 @@ class Component extends DCLogic {  state = {
         primaryHint = 'The fare for this departure changed. Nothing is charged until you accept.';
         onPrimary = this.acceptReprice;
       } else {
-      primaryLabel = needsAuth ? 'Sign in to pay' : 'Pay ₹' + total;
-      primaryDisabled = needsAuth || st.busy;
+      primaryLabel = needsAuth ? 'Sign in to pay' : needsVerify ? 'Verify email to pay' : 'Pay ₹' + total;
+      primaryDisabled = needsAuth || needsVerify || st.busy;
       primaryHint = needsAuth
         ? 'Your seats stay held while you sign in.'
+        : needsVerify ? 'Enter the code we emailed you, above. Your seats stay held.'
         : 'The booking is issued only after we verify the payment on our side.';
-      onPrimary = this.startPayment;
+      onPrimary = needsAuth || needsVerify ? () => {} : this.startPayment;
       }
     } else if (step === 'checkout') {
       primaryLabel = 'Complete it on the payment page';
@@ -1502,6 +1619,19 @@ class Component extends DCLogic {  state = {
       onContact: e => this.setState({ contact: e.target.value }),
 
       needsAuth: step === 'review' && needsAuth,
+      needsVerify,
+      verifyEmailAddress: me && me.email ? me.email : 'your email',
+      verifyCode: st.verifyCode,
+      onVerifyCode: e => this.onVerifyCodeInput(e.target.value),
+      onVerifyKey: this.onVerifyKey,
+      resendWaiting: resendWait > 0,
+      resendLabel: resendWait > 0 ? 'New code in ' + resendWait + 's' : 'Send a new code',
+      resendFg: resendWait > 0 ? '#5F6560' : '#0E4B34',
+      resendCursor: resendWait > 0 ? 'default' : 'pointer',
+      verifyEmail: this.verifyEmail,
+      resendVerification: this.resendVerification,
+      verifySent: st.verifySent,
+      verifyCta: st.busy ? 'Checking…' : 'Verify email',
       authIsSignUp: st.authMode === 'signup',
       authTitle: st.authMode === 'signup' ? 'Create your DLT account' : 'Sign in to pay',
       authCta: st.busy ? 'Working…' : st.authMode === 'signup' ? 'Create account and continue' : 'Sign in and continue',
@@ -1511,6 +1641,8 @@ class Component extends DCLogic {  state = {
       onAuthName: e => this.setState({ authName: e.target.value }),
       onAuthEmail: e => this.setState({ authEmail: e.target.value }),
       onAuthPhone: e => this.setState({ authPhone: e.target.value }),
+      authStudentId: st.authStudentId,
+      onAuthStudentId: e => this.setState({ authStudentId: e.target.value }),
       onAuthPassword: e => this.setState({ authPassword: e.target.value }),
       doAuth: this.doAuth,
       /* Demo credentials removed: they must never appear on a production pay
@@ -1569,11 +1701,7 @@ class Component extends DCLogic {  state = {
       claimClock: waitOffer ? DLT.fmt.countdown(Math.max(0, offerLeft(waitOffer))) : '',
       claimSeatNumber: waitOffer && waitOffer.seatNumber ? waitOffer.seatNumber : '',
       claimSeat: () => waitOffer && this.claimSeat(waitOffer.id),
-      declineSeat: () => {
-        DLT.waitlist.decline(waitOffer.id)
-          .then(() => { this.setState({ waitlist: null, error: null }); this._load({ quiet: true }); })
-          .catch(this.fail);
-      },
+      declineSeat: () => waitOffer && this.declineSeat(waitOffer.id),
       waitlistCopy: waitOffer
         ? (waitOffer.status === 'CLAIMED'
           ? 'Your place is held for you. Finish the booking before the window closes or it passes to the next student.'
@@ -1589,7 +1717,7 @@ class Component extends DCLogic {  state = {
             ? 'You are already on the list for this route — we will email you when bookings open.'
             : 'Noted — we will email you when bookings open. Operations can see the request.')
         : '',
-      notifyContact: st.notifyContact,
+      notifyContact: st.notifyContact ?? (me && me.email ? me.email : ''),
       /* WhatsApp Business chat. A plain external link — no channel selector, no
          phone field, no stored request. */
       whatsappUrl: 'https://wa.me/message/SIRNC3QVOEFLO1',
@@ -1602,11 +1730,9 @@ class Component extends DCLogic {  state = {
          to the DLT WhatsApp Business chat, handled by a person, with nothing
          stored — so it is not submitted through here at all. */
       notify: () => {
-        const email = (this.state.notifyContact || (me ? me.email : '')).trim();
+        const email = String(this.state.notifyContact ?? (me ? me.email : '')).trim();
         if (!email) return this.setState({ error: 'Enter an email address, or message us on WhatsApp.' });
-        DLT.notifications.requestNotify({ tripId: st.tripId || null, email: email })
-          .then(rec => this.setState({ notified: { alreadyRequested: rec.alreadyRequested }, error: null }))
-          .catch(this.fail);
+        return this.notifyMe(email);
       },
       backToTrips: () => {
         if (this._paymentInFlight) return;

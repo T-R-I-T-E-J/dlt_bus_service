@@ -40,7 +40,33 @@ if (!Number.isInteger(loginLimit) || loginLimit < 20 || loginLimit > 1000)
 const loginThrottle = rateLimit({ windowMs: 60_000, limit: loginLimit, standardHeaders: true,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many sign-in requests. Please wait a minute and try again.' } },
 });
-const resetThrottle = rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: true });
+/* Hourly limits. Signed-in requests are counted per ACCOUNT, so students who
+ * share one campus address do not use up each other's allowance. Forgot-
+ * password has no account to count against, so it is per network, sized for a
+ * campus. Each route has its own counter. */
+const hourly = (name: string, fallback: number, min: number, max: number, perAccount: boolean) => {
+  const limit = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(limit) || limit < min || limit > max)
+    throw new Error(`${name} must be an integer between ${min} and ${max}.`);
+  return rateLimit({ windowMs: 60 * 60_000, limit, standardHeaders: true,
+    ...(perAccount ? { keyGenerator: (req: Request) => 'account:' + req.session!.userId } : {}),
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a little and try again.' } },
+  });
+};
+const resendThrottle = hourly('RESEND_CODE_LIMIT_PER_HOUR', 5, 1, 50, true);
+const forgotThrottle = hourly('FORGOT_PASSWORD_LIMIT_PER_HOUR', 30, 5, 1000, false);
+const studentIdRequestThrottle = hourly('STUDENT_ID_REQUEST_LIMIT_PER_HOUR', 5, 1, 50, true);
+const deletionRequestThrottle = hourly('DELETION_REQUEST_LIMIT_PER_HOUR', 5, 1, 50, true);
+const authBudget = (name: string, fallback: number) => {
+  const limit = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(limit) || limit < 20 || limit > 2000)
+    throw new Error(`${name} must be an integer between 20 and 2000.`);
+  return rateLimit({ windowMs: 60_000, limit, standardHeaders: true,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many account requests. Please wait a minute and try again.' } },
+  });
+};
+const signupThrottle = authBudget('SIGNUP_RATE_LIMIT_PER_MINUTE', 240);
+const codeThrottle = authBudget('AUTH_CODE_RATE_LIMIT_PER_MINUTE', 480);
 
 const ctxOf = (req: Request) => ({
   ip: req.ip,
@@ -86,6 +112,15 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
+/** Unverified students may sign in, resend/enter their code and read existing
+ * tickets. They must not acquire authenticated inventory or checkout powers.
+ * Anonymous seat selection retains its separate guest abuse budgets. */
+export function requireVerifiedStudent(req: Request, _res: Response, next: NextFunction) {
+  if (req.session?.role === 'STUDENT' && !req.session.emailVerified)
+    return next(new AppError('FORBIDDEN', 'Verify your email in Account before booking. Your existing tickets remain available.'));
+  next();
+}
+
 /** Route guard. The permission is checked against the role in the DATABASE,
  *  read from the session — never from anything the client sent. */
 export function requirePermission(permission: string) {
@@ -100,7 +135,7 @@ export function requirePermission(permission: string) {
 
 /* ---------------------------------------------------------------- routes */
 
-router.post('/auth/signup', async (req, res, next) => {
+router.post('/auth/signup', signupThrottle, async (req, res, next) => {
   try {
     const body = SignupBody.parse(req.body);
     const user = await auth.signUp(body, { ip: req.ip });
@@ -115,7 +150,9 @@ router.post('/auth/login', loginThrottle, async (req, res, next) => {
     const { email, password } = LoginBody.parse(req.body);
     const { user, sessionToken, expiresAt } = await auth.signIn(email, password, ctxOf(req));
     res.cookie(SESSION_COOKIE, sessionToken, cookieOpts(new Date(expiresAt)));
-    res.clearCookie(GUEST_COOKIE, { path: '/' });   // holds are now the account's
+    /* A verified student's guest holds moved to the account during sign-in.
+     * An unverified student's did not: keep the cookie so verifying moves them. */
+    if (user.role !== 'STUDENT' || user.emailVerified) res.clearCookie(GUEST_COOKIE, { path: '/' });
     /* The token itself is never in the body — only in the HttpOnly cookie.
      * `permissions` is the role's full grant list, read from role_permissions —
      * presentation only (Admin.dc.html draws buttons from it); every route
@@ -149,18 +186,21 @@ router.get('/auth/me', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post('/auth/verify-email', async (req, res, next) => {
+router.post('/auth/verify-email', codeThrottle, async (req, res, next) => {
   try {
     const { code } = CodeBody.parse(req.body);
-    res.json({ user: await auth.verifyEmail(code) });
+    const guestToken = req.cookies?.[GUEST_COOKIE] ?? null;
+    const user = await auth.verifyEmail(code, { guestToken });
+    if (guestToken) res.clearCookie(GUEST_COOKIE, { path: '/' });
+    res.json({ user });
   } catch (e) { next(e); }
 });
 
-router.post('/auth/resend-verification', requireAuth, resetThrottle, async (req, res, next) => {
+router.post('/auth/resend-verification', requireAuth, resendThrottle, async (req, res, next) => {
   try { res.json(await auth.resendVerification(req.session!.userId)); } catch (e) { next(e); }
 });
 
-router.post('/auth/forgot-password', resetThrottle, async (req, res, next) => {
+router.post('/auth/forgot-password', forgotThrottle, async (req, res, next) => {
   try {
     const { email } = EmailBody.parse(req.body);
     /* Always { sent: true }, whether or not the account exists, and NEVER the
@@ -169,7 +209,7 @@ router.post('/auth/forgot-password', resetThrottle, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post('/auth/reset-password', async (req, res, next) => {
+router.post('/auth/reset-password', codeThrottle, async (req, res, next) => {
   try {
     const { code, password } = ResetBody.parse(req.body);
     res.json(await auth.resetPassword(code, password));
@@ -198,7 +238,7 @@ router.get('/auth/requests/mine', requireAuth, async (req, res, next) => {
   catch (e) { next(e); }
 });
 
-router.post('/auth/requests/student-id-change', requireAuth, resetThrottle, async (req, res, next) => {
+router.post('/auth/requests/student-id-change', requireAuth, studentIdRequestThrottle, async (req, res, next) => {
   try {
     const { studentId, reason } = StudentIdChangeBody.parse(req.body);
     res.status(201).json(await auth.requestStudentIdChange(
@@ -206,7 +246,7 @@ router.post('/auth/requests/student-id-change', requireAuth, resetThrottle, asyn
   } catch (e) { next(e); }
 });
 
-router.post('/auth/requests/account-deletion', requireAuth, resetThrottle, async (req, res, next) => {
+router.post('/auth/requests/account-deletion', requireAuth, deletionRequestThrottle, async (req, res, next) => {
   try {
     const { reason } = DeletionBody.parse(req.body);
     res.status(201).json(await auth.requestAccountDeletion(

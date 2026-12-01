@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import * as seats from '../domain/seats.ts';
-import { requireAuth, GUEST_COOKIE } from './auth.routes.ts';
+import { requireAuth, requireVerifiedStudent, GUEST_COOKIE } from './auth.routes.ts';
 import { AppError } from '../domain/errors.ts';
 import { cacheGet, cacheSet, invalidatePublicTripCache } from '../domain/cache.ts';
 
@@ -19,6 +19,11 @@ const TRIP_DETAIL_TTL = Number(process.env.TRIP_DETAIL_CACHE_TTL_SECONDS ?? 30);
  * gets an opaque guest token in an HttpOnly cookie; sign-in adopts whatever it
  * holds (F-08), so authenticating mid-booking no longer loses the basket. */
 function holderOf(req: Request, res: any): seats.Holder {
+  const guest = req.cookies?.[GUEST_COOKIE];
+  /* Unverified students hold nothing as an account; until they verify, the
+   * seats their browser picked are still guest holds they may release. */
+  if (req.session && req.session.role === 'STUDENT' && !req.session.emailVerified && guest)
+    return { guestToken: guest, ip: req.ip };
   if (req.session) return { userId: req.session.userId, ip: req.ip };
   let g = req.cookies?.[GUEST_COOKIE];
   if (!g) {
@@ -70,8 +75,9 @@ router.get('/trips/:id', async (req, res, next) => {
 router.get('/trips/:id/seats', async (req, res, next) => {
   try {
     const id = UUID.parse(req.params.id);
-    const holder = req.session ? { userId: req.session.userId }
-      : (req.cookies?.[GUEST_COOKIE] ? { guestToken: req.cookies[GUEST_COOKIE] } : null);
+    const guest = req.cookies?.[GUEST_COOKIE];
+    const holder = req.session ? { userId: req.session.userId, ...(guest ? { guestToken: guest } : {}) }
+      : (guest ? { guestToken: guest } : null);
     const [rows, held] = await Promise.all([
       seats.seatMap(id, holder),
       holder ? seats.myHeld(id, holder) : Promise.resolve([]),
@@ -82,7 +88,7 @@ router.get('/trips/:id/seats', async (req, res, next) => {
 
 /* The one endpoint where two devices genuinely race. The domain delegates to a
  * locking SQL function; the loser gets 409 with the seat's real state. */
-router.post('/trips/:id/seats/:seatNumber/hold', async (req, res, next) => {
+router.post('/trips/:id/seats/:seatNumber/hold', requireVerifiedStudent, async (req, res, next) => {
   try {
     const id = UUID.parse(req.params.id);
     const seatNumber = z.string().regex(/^\d{1,2}[A-D]$/i).parse(req.params.seatNumber).toUpperCase();
@@ -147,7 +153,7 @@ router.post('/notify', notifyThrottle, async (req, res, next) => {
 
 /* ---------------------------------------------------------------- waitlist */
 
-router.post('/trips/:id/waitlist', requireAuth, async (req, res, next) => {
+router.post('/trips/:id/waitlist', requireAuth, requireVerifiedStudent, async (req, res, next) => {
   try {
     const seatsWanted = z.coerce.number().int().min(1).max(4).default(1).parse(req.body?.seatsWanted);
     res.status(201).json({ entry: await seats.joinWaitlist(
@@ -161,7 +167,7 @@ router.get('/waitlist/mine', requireAuth, async (req, res, next) => {
 });
 
 /* F-02 · the half that did not exist. */
-router.post('/waitlist/:id/claim', requireAuth, async (req, res, next) => {
+router.post('/waitlist/:id/claim', requireAuth, requireVerifiedStudent, async (req, res, next) => {
   try {
     res.json({ seat: await seats.claimOffer(UUID.parse(req.params.id), req.session!.userId) });
   } catch (e) { next(e); }

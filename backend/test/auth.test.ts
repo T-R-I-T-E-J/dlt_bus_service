@@ -156,10 +156,60 @@ describe('authentication', () => {
     test('F-08 · anonymous seat holds are adopted on sign-in', async () => {
       /* fixture: one OPEN trip with a guest-held seat */
       const seat = await seedGuestHeldSeat('guest-abc');
+      await query('UPDATE users SET email_verified_at = now() WHERE email = $1', [STUDENT.email]);
       const r = await auth.signIn(STUDENT.email, STUDENT.password, { guestToken: 'guest-abc' });
       const { rows: [s] } = await query('SELECT hold_by, hold_guest_token FROM trip_seats WHERE id = $1', [seat]);
       assert.equal(s.hold_by, r.user.id);
       assert.equal(s.hold_guest_token, null);
+    });
+
+    test('unverified sign-in cannot convert a guest hold into an account hold', async () => {
+      const seat = await seedGuestHeldSeat('guest-unverified');
+      await auth.signIn(STUDENT.email, STUDENT.password, { guestToken: 'guest-unverified' });
+      const { rows: [s] } = await query('SELECT hold_by, hold_guest_token FROM trip_seats WHERE id = $1', [seat]);
+      assert.equal(s.hold_by, null);
+      assert.equal(s.hold_guest_token, 'guest-unverified');
+    });
+
+    test('verified sign-in cannot adopt guest holds beyond the five-seat basket cap', async () => {
+      const seat = await seedGuestHeldSeat('guest-over-cap');
+      const { rows: [held] } = await query('SELECT trip_id FROM trip_seats WHERE id = $1', [seat]);
+      const { rows: [student] } = await query('UPDATE users SET email_verified_at = now() WHERE email = $1 RETURNING id', [STUDENT.email]);
+      await query(`UPDATE trip_seats SET status='HELD', hold_by=$1,
+                    hold_expires_at=now()+interval '10 minutes'
+                    WHERE trip_id=$2 AND seat_number IN ('3A','3B','3C','3D')`, [student.id, held.trip_id]);
+      await query(`UPDATE trip_seats SET status='HELD', hold_guest_token='guest-over-cap',
+                    hold_expires_at=now()+interval '10 minutes'
+                    WHERE trip_id=$1 AND seat_number='2C'`, [held.trip_id]);
+      await auth.signIn(STUDENT.email, STUDENT.password, { guestToken: 'guest-over-cap' });
+      const { rows: [counts] } = await query(
+        `SELECT count(*) FILTER (WHERE hold_by=$1)::int AS account_held,
+                count(*) FILTER (WHERE hold_guest_token='guest-over-cap')::int AS guest_held
+           FROM trip_seats WHERE trip_id=$2 AND status='HELD'`, [student.id, held.trip_id]);
+      assert.equal(counts.account_held, 4);
+      assert.equal(counts.guest_held, 2);
+    });
+
+    test('concurrent sign-ins cannot combine two guest baskets past five seats', async () => {
+      const seat = await seedGuestHeldSeat('guest-first');
+      const { rows: [held] } = await query('SELECT trip_id FROM trip_seats WHERE id = $1', [seat]);
+      const { rows: [student] } = await query('UPDATE users SET email_verified_at = now() WHERE email = $1 RETURNING id', [STUDENT.email]);
+      await query(`UPDATE trip_seats SET status='HELD', hold_guest_token='guest-first',
+                    hold_expires_at=now()+interval '10 minutes'
+                    WHERE trip_id=$1 AND seat_number IN ('2C','2D')`, [held.trip_id]);
+      await query(`UPDATE trip_seats SET status='HELD', hold_guest_token='guest-second',
+                    hold_expires_at=now()+interval '10 minutes'
+                    WHERE trip_id=$1 AND seat_number IN ('3A','3B','3C')`, [held.trip_id]);
+      await Promise.all([
+        auth.signIn(STUDENT.email, STUDENT.password, { guestToken: 'guest-first' }),
+        auth.signIn(STUDENT.email, STUDENT.password, { guestToken: 'guest-second' }),
+      ]);
+      const { rows: [counts] } = await query(
+        `SELECT count(*) FILTER (WHERE hold_by=$1)::int AS account_held,
+                count(*) FILTER (WHERE hold_guest_token IS NOT NULL)::int AS guest_held
+           FROM trip_seats WHERE trip_id=$2 AND status='HELD'`, [student.id, held.trip_id]);
+      assert.equal(counts.account_held, 3);
+      assert.equal(counts.guest_held, 3);
     });
   });
 
