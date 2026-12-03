@@ -210,6 +210,17 @@ router.patch('/admin/bookings/:id/contact', requirePermission('booking.contact')
     } catch (e) { next(e); }
   });
 
+/* Operations moves a booking to another departure. Staff only, reason required. */
+router.post('/admin/bookings/:id/move', requirePermission('booking.move'),
+  async (req, res, next) => {
+    try {
+      const body = z.object({ tripId: UUID, reason: REASON }).parse(req.body);
+      const out = await admin.moveBooking(UUID.parse(req.params.id), body.tripId, body.reason, actorOf(req));
+      invalidatePublicTripCache();
+      res.json(out);
+    } catch (e) { next(e); }
+  });
+
 /* ---------------------------------------------------------------- requests */
 
 router.get('/admin/requests', requirePermission('notification.read'), async (req, res, next) => {

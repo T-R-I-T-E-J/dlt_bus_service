@@ -355,7 +355,10 @@ export async function manifest(tripIdInput: string | null | undefined, actor: Ac
                    ELSE COALESCE(NULLIF(m.phone, ''), b.contact_phone) END AS contact_phone,
               CASE WHEN $2::user_role = 'BOARDING_STAFF' THEN NULL
                    WHEN NULLIF(m.phone, '') IS NOT NULL THEN 'PASSENGER'
-                   ELSE 'BOOKING' END AS contact_source
+                   ELSE 'BOOKING' END AS contact_source,
+              /* Operations need the booking id to move a ticket; boarding staff
+               * cannot move tickets, so they are not given it. */
+              CASE WHEN $2::user_role = 'BOARDING_STAFF' THEN NULL ELSE b.id END AS ops_booking_id
          FROM trip_manifest($1,$2::user_role) m
          JOIN booking_passengers bp ON bp.id = m.passenger_id
          JOIN bookings b ON b.id = bp.booking_id
@@ -365,7 +368,7 @@ export async function manifest(tripIdInput: string | null | undefined, actor: Ac
       seatNumber: r.seat_number, seatType: r.seat_type, boardingStatus: r.boarding_status,
       bookingCode: r.booking_code, boardingCode: r.boarding_code, phone: r.phone,
       contactPhone: r.contact_phone, contactSource: r.contact_source,
-      boardedAt: r.boarded_at,
+      boardedAt: r.boarded_at, bookingId: r.ops_booking_id,
     }));
     const { rows: [t] } = await c.query(
       `SELECT t.id, t.departure_at AS "departureAt", t.status, r.origin, r.destination,

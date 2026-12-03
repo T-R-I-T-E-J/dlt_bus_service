@@ -564,6 +564,9 @@ const admin = {
   bookingDetail: (id) => GET(`/admin/bookings/${id}`).then((r) => r.booking),
   updateContact: (id, contactPhone, reason) =>
     PATCH(`/admin/bookings/${id}/contact`, { contactPhone, reason }),
+  /** Operations only: move a confirmed booking to another departure. */
+  moveBooking: (id, tripId, reason) =>
+    POST(`/admin/bookings/${id}/move`, { tripId, reason }),
 
   requests: (filter) => GET('/admin/requests' + qs(filter)).then((r) => r.requests),
   decideRequest: (id, decision, reason) => POST(`/admin/requests/${id}/decide`, { decision, reason }),

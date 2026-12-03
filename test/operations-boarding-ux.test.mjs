@@ -1,0 +1,170 @@
+/* Operations console: the reason panel, today's departure by default,
+   forgiving search, and moving a booking to another departure. */
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+globalThis.window ||= {};
+const {DLT} = await import('../dlt-client.js');
+
+function admin(api, role = 'OPS_ADMIN') {
+  const source = readFileSync(new URL('../DLT Admin.dc.html', import.meta.url), 'utf8')
+    .match(/<script[^>]*data-dc-script[^>]*>([\s\S]*?)<\/script>/)[1];
+  class Logic { setState(p, done) { Object.assign(this.state, typeof p === 'function' ? p(this.state) : p); done?.(); } }
+  const dlt = {auth: {current: () => ({role, name: 'Operator'})}, can: () => true,
+    fmt: DLT.fmt, fare: DLT.fare, roleLabel: DLT.roleLabel, ...api};
+  const Page = new Function('DCLogic', 'DLT', 'window', source + '\nreturn Component;')(Logic, dlt, {});
+  const p = new Page();
+  p.state.ready = true;
+  return p;
+}
+const H = 3600000;
+const iso = ms => new Date(ms).toISOString();
+/* noon India time today, so "today" is stable whatever time the test runs */
+const noonIST = (() => { const d = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'}); return Date.parse(d + 'T12:00:00+05:30'); })();
+
+function boarding(p, trips, passengers) {
+  p.state.section = 'Boarding';
+  p.state.data.allTrips = trips;
+  p.state.data.manifest = {trip: null, passengers: passengers.map((x, i) => ({
+    passengerId: 'p' + i, name: 'Asha Rao', studentId: 'WU2026001', bookingCode: 'DLT-AB12', seatNumber: '2A',
+    seatType: 'WINDOW', boardingStatus: 'NOT_BOARDED', phone: '9876543210', ...x}))};
+  return p.renderVals();
+}
+
+test('boarding opens on today’s departure, not an older trip that is still open', () => {
+  const realNow = Date.now;
+  Date.now = () => noonIST;
+  try {
+    const p = admin({});
+    const trips = [
+      {id: 'old', status: 'OPEN', departureAt: iso(noonIST - 48 * H)},
+      {id: 'tomorrow', status: 'OPEN', departureAt: iso(noonIST + 24 * H)},
+      {id: 'today-later', status: 'OPEN', departureAt: iso(noonIST + 5 * H)},
+      {id: 'today-done', status: 'COMPLETED', departureAt: iso(noonIST - 3 * H)},
+    ];
+    assert.equal(p._tripIdFor({role: 'OPS_ADMIN'}, {...p.state, data: {allTrips: trips}}), 'today-later');
+    trips.push({id: 'today-boarding', status: 'BOARDING', departureAt: iso(noonIST + 0.25 * H)});
+    assert.equal(p._tripIdFor({role: 'OPS_ADMIN'}, {...p.state, data: {allTrips: trips}}), 'today-boarding');
+    const noToday = trips.filter(t => t.id === 'old' || t.id === 'tomorrow');
+    assert.equal(p._tripIdFor({role: 'OPS_ADMIN'}, {...p.state, data: {allTrips: noToday}}), 'tomorrow',
+      'with nothing today, the next upcoming departure — never an old one');
+    const v = boarding(p, trips, []);
+    assert.ok(v.boardTripOptions.some(o => /^Today · /.test(o.label)));
+    assert.ok(v.boardTripOptions.some(o => /^Tomorrow · /.test(o.label)));
+    assert.equal(v.boardTripId, 'today-boarding');
+    /* a trip staff picked by hand stays picked */
+    p.state.boardTripId = 'tomorrow';
+    assert.equal(p.renderVals().boardTripId, 'tomorrow');
+  } finally { Date.now = realNow; }
+});
+
+test('manual boarding opens one panel with quick reasons; a tap fills the reason and confirm boards', async () => {
+  const calls = [];
+  const p = admin({boarding: {manual: async (id, reason, trip) => { calls.push([id, reason, trip]); return {name: 'Asha Rao', at: iso(Date.now())}; },
+    manifest: async () => ({trip: null, passengers: []}), events: async () => []}});
+  let v = boarding(p, [{id: 'T1', status: 'BOARDING', departureAt: iso(Date.now() + H)}], [{}]);
+  assert.equal(v.reasonPromptOpen, false);
+  v.boardList[0].actions.find(a => a.label === 'Board manually').onPick();
+  v = p.renderVals();
+  assert.equal(v.reasonPromptOpen, true);
+  assert.equal(v.reasonTitle, 'Manual boarding');
+  assert.ok(v.reasonPresets.some(r => /existing pass/i.test(r.label)), 'an "existing pass" quick reason is offered');
+
+  await v.confirmReason();
+  assert.equal(calls.length, 0, 'no reason, no action');
+  assert.equal(p.renderVals().reasonPromptOpen, true, 'the panel stays open to fix it');
+
+  v.reasonPresets[0].onPick();
+  v = p.renderVals();
+  assert.equal(v.reasonValue, v.reasonPresets[0].label);
+  assert.equal(v.reasonPresets[0].pressed, 'true');
+  await v.confirmReason();
+  assert.deepEqual(calls, [['p0', 'Showed an existing pass (screenshot or download)', 'T1']]);
+  assert.equal(p.renderVals().reasonPromptOpen, false);
+});
+
+test('Escape closes the reason panel without acting', () => {
+  const p = admin({});
+  const v = boarding(p, [{id: 'T1', status: 'BOARDING', departureAt: iso(Date.now() + H)}], [{}]);
+  v.boardList[0].actions.find(a => a.label === 'Deny').onPick();
+  assert.equal(p.renderVals().reasonPromptOpen, true);
+  p.renderVals().onReasonKey({key: 'Escape', preventDefault() {}, target: {}});
+  assert.equal(p.renderVals().reasonPromptOpen, false);
+});
+
+test('operations can move a passenger’s booking to another departure with the same fare', async () => {
+  const moved = [];
+  const now = Date.now();
+  const trips = [
+    {id: 'T1', status: 'BOARDING', price: 320, available: 3, departureAt: iso(now + H)},
+    {id: 'T2', status: 'OPEN', price: 320, available: 9, departureAt: iso(now + 6 * H)},
+    {id: 'PRICEY', status: 'OPEN', price: 350, available: 9, departureAt: iso(now + 7 * H)},
+    {id: 'GONE', status: 'OPEN', price: 320, available: 9, departureAt: iso(now - H)},
+    {id: 'DONE', status: 'COMPLETED', price: 320, available: 0, departureAt: iso(now + 8 * H)},
+  ];
+  const p = admin({admin: {
+      moveBooking: async (id, trip, reason) => { moved.push([id, trip, reason]); return {code: 'DLT-AB12', moved: 1, seats: '2A', toDepartureAt: trips[1].departureAt}; },
+      listAllTrips: async () => trips, routes: async () => []},
+    boarding: {manifest: async () => ({trip: null, passengers: []}), events: async () => []}});
+  p.state.boardTripId = 'T1';
+  let v = boarding(p, trips, [{bookingId: 'B1'}]);
+  const move = v.boardList[0].actions.find(a => a.label === 'Move trip');
+  assert.ok(move, 'Move trip is offered on a not-yet-boarded passenger');
+  move.onPick();
+  v = p.renderVals();
+  assert.equal(v.reasonTitle, 'Move to another trip');
+  assert.deepEqual(v.reasonChoices.map(c => c.value), ['T2'], 'only later departures with the same fare, never this one');
+
+  v.reasonPresets[0].onPick();
+  await p.renderVals().confirmReason();
+  assert.equal(moved.length, 0, 'a departure must be chosen');
+
+  v.onReasonChoice({target: {value: 'T2'}});
+  await p.renderVals().confirmReason();
+  assert.deepEqual(moved, [['B1', 'T2', 'Student asked for a different time']]);
+  assert.match(p.state.toast.text || p.state.toast.message || JSON.stringify(p.state.toast), /DLT-AB12 moved/);
+});
+
+test('boarding staff never see Move trip', () => {
+  const p = admin({}, 'BOARDING_STAFF');
+  p.state.data.scannerTrip = {assigned: true, trip: {id: 'T1'}};
+  const v = boarding(p, [], [{bookingId: null}]);
+  assert.equal(v.boardList[0].actions.some(a => a.label === 'Move trip'), false);
+});
+
+test('passenger search ignores spaces, dashes, case and +91', () => {
+  const p = admin({});
+  const rows = [{name: 'Asha Rao', phone: '9876543210', bookingCode: 'DLT-AB12'},
+    {name: 'Ravi Kumar', phone: '9123456780', bookingCode: 'DLT-ZZ99', studentId: 'WU2026777', seatNumber: '5C'}];
+  for (const [q, n] of [['+91 98765 43210', 'Asha Rao'], ['+91 91234', 'Ravi Kumar'], ['919876543210', 'Asha Rao'], ['dltzz99', 'Ravi Kumar'], ['ASHA', 'Asha Rao'], ['wu2026-777', 'Ravi Kumar']]) {
+    p.state.manifestQuery = q;
+    const v = boarding(p, [], rows);
+    assert.deepEqual(v.boardList.map(r => r.name), [n], q);
+  }
+});
+
+test('students: instant search across name, email, student ID and phone, with filters', () => {
+  const p = admin({});
+  p.state.section = 'Students';
+  p.state.data.students = [
+    {id: '1', name: 'Asha Rao', email: 'asha.rao@woxsen.edu.in', studentId: 'WU2026001', phone: '9876543210', bookings: 2, emailVerified: true},
+    {id: '2', name: 'Ravi Kumar', email: 'ravi.k@woxsen.edu.in', studentId: 'WU2026002', phone: '9123456780', bookings: 0, emailVerified: false},
+  ];
+  let v = p.renderVals();
+  assert.equal(v.students.length, 2);
+  assert.equal(v.studentCountLabel, '2 students');
+  v.onStudentQuery({target: {value: '+91 91234 56780'}});
+  v = p.renderVals();
+  assert.deepEqual(v.students.map(s => s.name), ['Ravi Kumar']);
+  assert.equal(v.studentCountLabel, 'Showing 1 of 2');
+  v.onStudentQuery({target: {value: 'asha.rao'}});
+  assert.deepEqual(p.renderVals().students.map(s => s.name), ['Asha Rao']);
+  v.clearStudentQuery();
+  p.renderVals().studentFilters.find(f => f.label === 'Unverified').onPick();
+  assert.deepEqual(p.renderVals().students.map(s => s.name), ['Ravi Kumar']);
+  p.renderVals().studentFilters.find(f => f.label === 'Has bookings').onPick();
+  assert.deepEqual(p.renderVals().students.map(s => s.name), ['Asha Rao']);
+  p.state.studentQuery = 'nobody';
+  assert.equal(p.renderVals().noStudentMatch, true);
+});
