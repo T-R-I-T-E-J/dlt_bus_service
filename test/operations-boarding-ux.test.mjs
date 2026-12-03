@@ -225,3 +225,46 @@ test('trips page shows active trips by default, soonest first; cancelled and com
   p.state.tripFilter = 'active';
   assert.equal(p.renderVals().noTripsInFilter, true);
 });
+
+
+test('undo close booking reopens the selected departure and refreshes its actions', async () => {
+  const calls = [];
+  const p = admin({admin: {setTripStatus: async (...args) => calls.push(args)}});
+  p.state.section = 'Trips';
+  p.state.data.allTrips = [{id: 'T1', status: 'BOOKING_CLOSED', departureAt: iso(Date.now() + 48 * H)}];
+  let refreshed = 0;
+  p._reloadTrips = async () => { refreshed++; p.state.data.allTrips[0].status = 'OPEN'; };
+  const row = p.renderVals().tripRows[0];
+  assert.equal(row.act, 'Start boarding');
+  assert.equal(row.canReopen, true);
+  await row.onReopen();
+  assert.deepEqual(calls, [['T1', 'OPEN', 'Booking reopened by operations after closing']]);
+  assert.equal(refreshed, 1);
+  assert.equal(p.renderVals().tripRows[0].canReopen, false);
+  assert.equal(p.renderVals().tripRows[0].act, 'Close booking');
+});
+
+test('undo close booking is only offered for closed bookings with status permission', () => {
+  const p = admin({});
+  p.state.section = 'Trips';
+  for (const status of ['DRAFT', 'OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DEPARTED', 'COMPLETED', 'CANCELLED']) {
+    p.state.tripFilter = 'all';
+    p.state.data.allTrips = [{id: 'T1', status, departureAt: iso(Date.now() + 48 * H)}];
+    assert.equal(p.renderVals().tripRows[0].canReopen, status === 'BOOKING_CLOSED', status);
+  }
+  const denied = admin({can: (role, permission) => permission !== 'trip.status'});
+  denied.state.data.allTrips = [{id: 'T1', status: 'BOOKING_CLOSED', departureAt: iso(Date.now() + 48 * H)}];
+  assert.equal(denied.renderVals().tripRows[0].canReopen, false);
+});
+
+test('a refused reopen reports the server error and leaves booking closed', async () => {
+  const p = admin({admin: {setTripStatus: async () => { throw new Error('Cannot reopen after booking cutoff'); }}});
+  p.state.section = 'Trips';
+  p.state.data.allTrips = [{id: 'T1', status: 'BOOKING_CLOSED', departureAt: iso(Date.now() + 0.5 * H)}];
+  let error;
+  p.bad = e => { error = e.message; };
+  p._reloadTrips = async () => assert.fail('must not refresh as if reopening succeeded');
+  await p.renderVals().tripRows[0].onReopen();
+  assert.equal(error, 'Cannot reopen after booking cutoff');
+  assert.equal(p.state.data.allTrips[0].status, 'BOOKING_CLOSED');
+});

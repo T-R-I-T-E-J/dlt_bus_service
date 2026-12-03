@@ -320,6 +320,9 @@
             <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
             <span style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end" data-cell-label="Action" data-ops-actions>
               <button type="button" onClick="{{ t.onPrimary }}" style="border:1px solid {{ t.actBd }};background:{{ t.actBg }};color:{{ t.actFg }};padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">{{ t.act }}</button>
+              <sc-if value="{{ t.canReopen }}" hint-placeholder-val="{{ false }}">
+                <button type="button" onClick="{{ t.onReopen }}" style="border:1px solid rgba(14,75,52,.4);background:none;color:#0E4B34;padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">Undo close booking</button>
+              </sc-if>
               <sc-if value="{{ t.canSeats }}" hint-placeholder-val="{{ false }}">
                 <button type="button" onClick="{{ t.onSeats }}" style="border:1px solid rgba(14,16,20,.2);background:none;color:#0E1014;padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">Seats &amp; staff</button>
               </sc-if>
@@ -2490,6 +2493,14 @@ class Component extends DCLogic {
           actFg: t.status === 'DRAFT' ? '#F7F5F0' : '#0E1014',
           actBd: t.status === 'DRAFT' ? '#0E1014' : 'rgba(14,16,20,.2)',
           canCancel: allow('trip.cancel') && ['OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DRAFT'].indexOf(t.status) >= 0,
+          canReopen: allow('trip.status') && t.status === 'BOOKING_CLOSED',
+          onReopen: async () => {
+            try {
+              await DLT.admin.setTripStatus(t.id, 'OPEN', 'Booking reopened by operations after closing');
+              this.ok('Booking reopened for ' + DLT.fmt.when(t.departureAt) + '. Students can book again. Audit logged.');
+              await this._reloadTrips();
+            } catch (e) { this.bad(e); }
+          },
           canSeats: allow('seat.block') && ['DRAFT','OPEN','BOOKING_CLOSED','BOARDING'].includes(t.status),
           onSeats: () => {
             const id = st.seatTripId === t.id ? null : t.id;
