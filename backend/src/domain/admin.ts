@@ -736,6 +736,36 @@ export async function dashboardSummary(actor: Actor) {
   const tripsTodayDetail = Object.entries(byStatus)
     .map(([s, n]) => `${n} ${s.toLowerCase().replace(/_/g, ' ')}`).join(', ') || 'none scheduled';
 
+  /* Live departures: every trip still selling or boarding, plus one that
+     left in the last 6 hours and is not closed yet. A day with no departure
+     used to show only zeros; operations wants to watch these fill up. */
+  const { rows: live } = await query(
+    `SELECT s.* FROM report_trip_summary s
+      WHERE s.trip_status IN ('OPEN','BOOKING_CLOSED','BOARDING','DEPARTED')
+        AND s.departure_at > now() - interval '6 hours'
+      ORDER BY s.departure_at
+      LIMIT 20`);
+  const liveTrips = (live as any[]).map((t) => {
+    const sellable = Math.max(0, t.capacity - t.seats_blocked);
+    return {
+      id: t.trip_id, departureAt: t.departure_at, status: t.trip_status, vehicle: t.vehicle,
+      capacity: t.capacity, sellable, seatsBooked: t.seats_booked,
+      seatsLeft: Math.max(0, sellable - t.seats_booked),
+      passengers: t.passengers, boarded: t.boarded, waiting: t.waiting,
+      revenue: t.gross_rupees - t.refunded_rupees,
+    };
+  });
+  const liveTotals = liveTrips.reduce((a, t) => ({
+    trips: a.trips + 1, sold: a.sold + t.seatsBooked, sellable: a.sellable + t.sellable, revenue: a.revenue + t.revenue,
+  }), { trips: 0, sold: 0, sellable: 0, revenue: 0 });
+
+  /* Money in today, by the India calendar day. */
+  const { rows: [money] } = await query(
+    `WITH d AS (SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS since)
+     SELECT (SELECT COALESCE(sum(amount),0)::int FROM payments, d WHERE status='SUCCESS' AND created_at >= d.since) AS collected,
+            (SELECT count(*)::int FROM bookings, d WHERE status='CONFIRMED' AND created_at >= d.since) AS bookings,
+            (SELECT COALESCE(sum(amount),0)::int FROM refunds, d WHERE status='REFUNDED' AND created_at >= d.since) AS refunded`);
+
   let alertRows: Awaited<ReturnType<typeof operationalAlerts>> = [];
   try { alertRows = await operationalAlerts(actor); } catch { alertRows = []; }
   const alerts = alertRows
@@ -752,7 +782,9 @@ export async function dashboardSummary(actor: Actor) {
   }));
 
   return { tripsToday: trips.length, tripsTodayDetail, passengers, seatsSold, capacity,
-    occupancy, revenue, refundToday, boarded, alerts, activity };
+    occupancy, revenue, refundToday, boarded, alerts, activity,
+    liveTrips, liveTotals,
+    collectedToday: money.collected, bookingsToday: money.bookings, refundedToday: money.refunded };
 }
 
 /** The route picker a new trip draft needs. The launch schedule can publish

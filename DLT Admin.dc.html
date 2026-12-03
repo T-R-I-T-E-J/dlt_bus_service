@@ -180,6 +180,36 @@
       </sc-for>
     </div>
 
+    <!-- Live departures: every trip still selling or boarding, filling up. -->
+    <div style="margin:22px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid rgba(14,16,20,.1)">
+        <h2 style="margin:0;font-family:'Martian Mono',monospace;font-size:9px;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Live trips · selling and boarding</h2>
+        <span style="font-size:12px;color:#4A4F49;font-variant-numeric:tabular-nums">{{ liveSummary }}</span>
+      </div>
+      <sc-for list="{{ liveTrips }}" as="t" hint-placeholder-count="3">
+        <div style="display:grid;grid-template-columns:minmax(150px,1fr) minmax(200px,2fr) 96px auto;gap:14px;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(14,16,20,.08)" data-ops-layout>
+          <div>
+            <div style="font-size:14px;font-weight:700;font-variant-numeric:tabular-nums">{{ t.when }}</div>
+            <div style="margin-top:4px;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:{{ t.statusFg }}">{{ t.status }}</div>
+          </div>
+          <div>
+            <div role="img" aria-label="{{ t.barLabel }}" style="height:10px;background:rgba(14,16,20,.08);border-radius:5px;overflow:hidden">
+              <div style="height:100%;width:{{ t.pct }}%;background:{{ t.barFg }};border-radius:5px"></div>
+            </div>
+            <div style="margin-top:6px;font-size:12.5px;color:#3D423C;font-variant-numeric:tabular-nums">{{ t.sold }}</div>
+          </div>
+          <div style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums">{{ t.revenue }}</div>
+          <button type="button" onClick="{{ t.onOpen }}" aria-label="{{ t.openLabel }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:10px 14px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:44px">Passengers</button>
+        </div>
+      </sc-for>
+      <sc-if value="{{ noLiveTrips }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:18px 16px">
+          <span style="font-size:13px;color:#4A4F49">No trip is open for booking. Publish a trip to start selling.</span>
+          <button type="button" onClick="{{ goTrips }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:10px 14px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Go to trips</button>
+        </div>
+      </sc-if>
+    </div>
+
     <div style="margin:22px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start" data-ops-layout>
       <div style="background:#FFFFFF;border:1px solid {{ alertBd }};border-top:2px solid {{ alertAccent }}">
         <div style="padding:14px 16px;border-bottom:1px solid rgba(14,16,20,.1);font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:{{ alertAccent }}">{{ alertTitle }}</div>
@@ -1293,6 +1323,27 @@ function matches(q, fields) {
   return fields.some(f => norm(f).indexOf(n) >= 0);
 }
 
+/* Dashboard cards. "Live" means trips still selling or boarding, so the
+   numbers move as students book even on a day with no departure. */
+function dashboardMetrics(dash) {
+  const live = dash.liveTotals || { trips: 0, sold: 0, sellable: 0, revenue: 0 };
+  const next = (dash.liveTrips || []).find(t => new Date(t.departureAt).getTime() > Date.now());
+  const pct = live.sellable ? Math.round(live.sold / live.sellable * 100) : 0;
+  const grey = '#4A4F49';
+  return [
+    { label: 'Live trips', value: String(live.trips), subFg: grey,
+      sub: next ? 'next ' + dayLabel(next.departureAt).toLowerCase() + ' ' + DLT.fmt.time(next.departureAt) : 'none open for booking' },
+    { label: 'Seats sold', value: live.sold + '/' + live.sellable, subFg: grey,
+      sub: live.sellable ? pct + '% full · ' + Math.max(0, live.sellable - live.sold) + ' left' : 'on live trips' },
+    { label: 'Booked revenue', value: DLT.fmt.money(live.revenue), subFg: grey, sub: 'on live trips, after refunds' },
+    { label: 'Collected today', value: DLT.fmt.money(dash.collectedToday || 0), subFg: grey,
+      sub: (dash.bookingsToday || 0) + ' booking' + (dash.bookingsToday === 1 ? '' : 's') + ' today'
+        + (dash.refundedToday ? ' · ' + DLT.fmt.money(dash.refundedToday) + ' refunded' : '') },
+    { label: 'Boarding', value: dash.boarded + '/' + dash.passengers, subFg: dash.tripsToday ? '#8A5A0E' : grey,
+      sub: dash.tripsToday ? 'today\'s departures' : 'no departure today' },
+  ];
+}
+
 /* The departure staff most likely mean right now: today's (India time)
    boarding trip; else today's live trip nearest now, upcoming first; else the
    next upcoming one; else any boarding trip. Never an old day's trip just
@@ -2322,13 +2373,27 @@ class Component extends DCLogic {
 
       /* dashboard */
       today: DLT.fmt.date(Date.now()),
-      metrics: dash ? [
-        { label: 'Trips today', value: String(dash.tripsToday), sub: dash.tripsTodayDetail, subFg: '#4A4F49' },
-        { label: 'Passengers', value: String(dash.passengers), sub: dash.seatsSold + ' seats sold', subFg: '#4A4F49' },
-        { label: 'Seat occupancy', value: dash.occupancy + '%', sub: dash.seatsSold + ' of ' + dash.capacity + ' seats', subFg: '#4A4F49' },
-        { label: 'Revenue today', value: '₹' + dash.revenue, sub: dash.refundToday ? 'less ₹' + dash.refundToday + ' refunded' : 'no refunds today', subFg: '#4A4F49' },
-        { label: 'Boarding', value: dash.boarded + '/' + dash.passengers, sub: 'live', subFg: '#8A5A0E' },
-      ] : [],
+      metrics: dash ? dashboardMetrics(dash) : [],
+      liveTrips: dash ? (dash.liveTrips || []).map(t => {
+        const pct = t.sellable ? Math.min(100, Math.round(t.seatsBooked / t.sellable * 100)) : 0;
+        const when = dayLabel(t.departureAt) + ' · ' + DLT.fmt.time(t.departureAt);
+        return {
+          when, pct,
+          status: t.status.replace(/_/g, ' ').toLowerCase() + (t.vehicle ? ' · ' + t.vehicle : ''),
+          statusFg: t.status === 'BOARDING' ? '#0E4B34' : t.status === 'DEPARTED' ? '#8A5A0E' : '#5F6560',
+          barFg: pct >= 90 ? '#0E4B34' : pct >= 50 ? '#2F6B4F' : '#B8730A',
+          barLabel: t.seatsBooked + ' of ' + t.sellable + ' seats sold',
+          sold: t.seatsBooked + ' of ' + t.sellable + ' sold · ' + (t.seatsLeft ? t.seatsLeft + ' left' : 'full')
+            + (t.status === 'BOARDING' || t.status === 'DEPARTED' ? ' · ' + t.boarded + '/' + t.passengers + ' boarded' : '')
+            + (t.waiting ? ' · ' + t.waiting + ' waiting' : ''),
+          revenue: DLT.fmt.money(t.revenue),
+          openLabel: 'Passengers for ' + when,
+          onOpen: () => { this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: t.id, scan: null, choose: null }); this._go('Boarding'); },
+        };
+      }) : [],
+      noLiveTrips: !st.loading.Dashboard && !!dash && (dash.liveTrips || []).length === 0,
+      liveSummary: dash && dash.liveTotals && dash.liveTotals.trips
+        ? dash.liveTotals.sold + ' of ' + dash.liveTotals.sellable + ' seats sold · ' + DLT.fmt.money(dash.liveTotals.revenue) : '',
       alerts: dash ? dash.alerts.map(a => ({
         title: a.title, detail: a.detail, cta: a.cta,
         onOpen: () => this._go(sections.some(([s]) => s === a.section) ? a.section : 'Bookings'),
