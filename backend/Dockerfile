@@ -22,6 +22,6 @@ CMD ["node", "--experimental-strip-types", "scripts/sandbox-server.mjs"]
 # Privileged operations are an explicit one-off service, never the API startup.
 FROM runtime AS tools
 COPY migrations ./migrations
-COPY scripts/migrate.mjs scripts/bootstrap-admin.mjs scripts/configure-boarding-staff.mjs ./scripts/
+COPY scripts/migrate.mjs scripts/bootstrap-admin.mjs scripts/configure-boarding-staff.mjs scripts/create-boarding-staff.mjs ./scripts/
 COPY scripts/sandbox-guard.mjs scripts/sandbox-seed.mjs ./scripts/
 CMD ["node", "scripts/migrate.mjs"]

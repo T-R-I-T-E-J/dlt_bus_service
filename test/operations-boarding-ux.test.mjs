@@ -201,3 +201,27 @@ test('dashboard: live trips and money collected show even on a day with no depar
   assert.equal(p.state.section, 'Boarding');
   assert.equal(p.state.boardTripId, 'T2', 'Passengers opens that trip’s list');
 });
+
+test('trips page shows active trips by default, soonest first; cancelled and completed only when asked', () => {
+  const p = admin({});
+  p.state.section = 'Trips';
+  const now = Date.now();
+  const t = (id, status, h) => ({id, status, departureAt: new Date(now + h * H).toISOString(), price: 320, available: 10,
+    capacity: 40, booked: 30, revenue: 0, waitlistCount: 0, assignedStaff: [], staffUserIds: [], routeCode: 'WX-MY',
+    origin: 'Woxsen University', destination: 'Miyapur Metro', vehicle: {name: 'DLT-01', registration: 'TG01A0001'}});
+  p.state.data.allTrips = [t('open-later', 'OPEN', 48), t('cancelled', 'CANCELLED', 30), t('open-soon', 'OPEN', 20),
+    t('done', 'COMPLETED', -150), t('draft', 'DRAFT', 72)];
+  const v = p.renderVals();
+  assert.deepEqual(v.tripRows.map(r => r.status), ['OPEN', 'OPEN', 'DRAFT'], 'only active trips, no cancelled or completed');
+  assert.deepEqual(v.tripRows.map(r => r.seats), ['30/40', '30/40', '30/40']);
+  const soonest = new Date(now + 20 * H), later = new Date(now + 48 * H);
+  assert.deepEqual(v.tripRows.slice(0, 2).map(r => r.depart), [DLT.fmt.time(soonest), DLT.fmt.time(later)], 'soonest first');
+  assert.deepEqual(v.tripFilters.map(f => f.label + ' ' + f.count), ['Active 3', 'Completed 1', 'Cancelled 1', 'All 5']);
+  v.tripFilters.find(f => f.label === 'Cancelled').onPick();
+  assert.equal(p.renderVals().tripRows.length, 1);
+  p.renderVals().tripFilters.find(f => f.label === 'All').onPick();
+  assert.equal(p.renderVals().tripRows.length, 5);
+  p.state.data.allTrips = [t('cancelled', 'CANCELLED', 30)];
+  p.state.tripFilter = 'active';
+  assert.equal(p.renderVals().noTripsInFilter, true);
+});

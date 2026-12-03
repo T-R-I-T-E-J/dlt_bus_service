@@ -290,7 +290,16 @@
       </div>
     </sc-if>
 
-    <div data-m="wide" style="margin:20px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
+    <!-- Active trips by default; finished and cancelled ones are a tap away. -->
+    <div role="group" aria-label="Show trips" style="margin:20px 0 0;display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{ tripFilters }}" as="f" hint-placeholder-count="4">
+        <button type="button" onClick="{{ f.onPick }}" aria-pressed="{{ f.on }}" style="background:{{ f.bg }};color:{{ f.fg }};border:1px solid {{ f.bd }};padding:10px 13px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ f.label }} · {{ f.count }}</button>
+      </sc-for>
+    </div>
+    <sc-if value="{{ noTripsInFilter }}" hint-placeholder-val="{{ false }}">
+      <p style="margin:12px 0 0;padding:16px;background:#FFFFFF;border:1px dashed rgba(14,16,20,.25);font-size:13px;color:#3D423C">{{ noTripsText }}</p>
+    </sc-if>
+    <div data-m="wide" style="margin:12px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
       <!-- One column grid shared by the header and every row (subgrid), so a
            row with three actions can no longer squeeze its own columns out of
            line with the header and the other rows. -->
@@ -1349,6 +1358,21 @@ function dashboardMetrics(dash) {
    next upcoming one; else any boarding trip. Never an old day's trip just
    because it is still open. */
 const LIVE = ['OPEN', 'BOOKING_CLOSED', 'BOARDING'];
+/* Trips page filter: active trips first (soonest at the top); completed and
+   cancelled ones stay out of the way until asked for. */
+const ACTIVE_TRIP = ['DRAFT', 'OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DEPARTED'];
+const TRIP_FILTERS = [['active', 'Active'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']];
+const TRIP_FILTER_TEST = {
+  active: t => ACTIVE_TRIP.indexOf(t.status) >= 0,
+  completed: t => t.status === 'COMPLETED',
+  cancelled: t => t.status === 'CANCELLED',
+  all: () => true,
+};
+function tripsForFilter(trips, key) {
+  const list = trips.filter(TRIP_FILTER_TEST[key] || TRIP_FILTER_TEST.active);
+  return (key || 'active') === 'active'
+    ? list.slice().sort((a, b) => new Date(a.departureAt) - new Date(b.departureAt)) : list;
+}
 const allTripsById = trips => (trips || []).reduce((m, t) => (m[t.id] = t, m), {});
 function pickBoardingTrip(trips, now) {
   const today = IST_DAY(now);
@@ -1395,7 +1419,7 @@ class Component extends DCLogic {
     cancelTripId: null, cancelReason: '', template: null,
     repTripId: '', repFrom: '', repTo: '', preview: null,
     prompt: null, reasonValue: '', reasonChoice: '', reasonBusy: false,
-    studentQuery: '', studentFilter: 'all',
+    studentQuery: '', studentFilter: 'all', tripFilter: 'active',
     seatTripId: null, staffPick: '',
     vehicleFormOpen: false, vfId: null, vfName: '', vfReg: '', vfRows: 11, vfStatus: 'AVAILABLE',
     bkContact: null,
@@ -2436,7 +2460,16 @@ class Component extends DCLogic {
           await this._reloadTrips();
         } catch (e) { this.bad(e); }
       },
-      tripRows: allTrips.map(t => {
+      tripFilters: TRIP_FILTERS.map(([key, label]) => {
+        const on = st.tripFilter === key;
+        return { label, count: allTrips.filter(TRIP_FILTER_TEST[key]).length, on: on ? 'true' : 'false',
+          bg: on ? '#0E1014' : '#FFFFFF', fg: on ? '#F7F5F0' : '#0E1014', bd: on ? '#0E1014' : 'rgba(14,16,20,.2)',
+          onPick: () => this.setState({ tripFilter: key }) };
+      }),
+      noTripsInFilter: !st.loading.trips && !!d.allTrips && !allTrips.some(TRIP_FILTER_TEST[st.tripFilter] || TRIP_FILTER_TEST.active),
+      noTripsText: st.tripFilter === 'active' ? 'No active trips. Use New trip to add the next departure.'
+        : st.tripFilter === 'cancelled' ? 'No cancelled trips.' : st.tripFilter === 'completed' ? 'No completed trips yet.' : 'No trips yet.',
+      tripRows: tripsForFilter(allTrips, st.tripFilter).map(t => {
         const act = t.status === 'DRAFT' ? 'Validate'
           : t.status === 'OPEN' ? 'Close booking'
           : t.status === 'BOOKING_CLOSED' ? 'Start boarding'
