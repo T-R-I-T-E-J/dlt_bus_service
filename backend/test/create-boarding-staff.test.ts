@@ -18,6 +18,9 @@ const create = (...args: string[]) =>
   run(process.execPath, [SCRIPT, ...args], { env: { ...process.env } })
     .then(r => ({ ok: true, out: r.stdout, err: r.stderr }), (e: any) => ({ ok: false, out: e.stdout, err: e.stderr }));
 
+/* The password is printed alone on a line indented by four spaces. */
+const passwordOf = (out: string) => /^ {4}(\S+)$/m.exec(out)?.[1];
+
 after(async () => { await pool.end(); });
 beforeEach(async () => {
   await resetTables(pool, `users, sessions, user_credentials, student_profiles, audit_logs, login_attempts`);
@@ -28,8 +31,8 @@ describe('creating a boarding-staff account on the server', () => {
   test('creates a verified boarding account that signs in with the printed password', async () => {
     const r = await create('Boarding1@dltservices.tech', 'Boarding 1 pm', '+91 98765 43210', 'Door login for the 1 pm departure');
     assert.ok(r.ok, r.err);
-    const pw = /Password \(shown once, copy it now\): (\S+)/.exec(r.out)?.[1];
-    assert.ok(pw && pw.length === 16, 'a 16-character password is printed once');
+    const pw = passwordOf(r.out);
+    assert.match(pw!, /^[a-hj-km-np-z2-9]{4}(-[a-hj-km-np-z2-9]{4}){3}$/, 'lowercase, no look-alikes, four groups of four');
 
     const { rows: [u] } = await q(`SELECT u.id, u.email, u.name, u.phone, u.role, u.status, u.email_verified_at IS NOT NULL AS verified,
         c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE u.email='boarding1@dltservices.tech'`);
@@ -79,5 +82,41 @@ describe('creating a boarding-staff account on the server', () => {
     assert.match(r.err, /Super Admin/);
     const { rows: [n] } = await q("SELECT count(*)::int n FROM users WHERE role='BOARDING_STAFF'");
     assert.equal(n.n, 0);
+  });
+
+  test('--reset gives a boarding account a new password, lifts a lockout and signs old sessions out', async () => {
+    const made = await create('boarding5@dltservices.tech', 'Boarding 5:30 pm', '9876543210', 'Door login for the 5:30 pm departure');
+    const oldPw = passwordOf(made.out)!;
+    await auth.signIn('boarding5@dltservices.tech', oldPw, { ip: '203.0.113.9' });
+    for (let i = 0; i < 5; i++)
+      await auth.signIn('boarding5@dltservices.tech', 'wrong-guess', { ip: `203.0.113.${10 + i}` }).catch(() => {});
+    await assert.rejects(auth.signIn('boarding5@dltservices.tech', oldPw, { ip: '203.0.113.20' }), /Too many attempts/);
+
+    const r = await create('--reset', 'Boarding5@dltservices.tech', 'Staff could not sign in at the door');
+    assert.ok(r.ok, r.err);
+    const pw = passwordOf(r.out)!;
+    assert.notEqual(pw, oldPw);
+    const login = await auth.signIn('boarding5@dltservices.tech', pw, { ip: '203.0.113.21' });
+    assert.equal(login.user.role, 'BOARDING_STAFF');
+    await assert.rejects(auth.signIn('boarding5@dltservices.tech', oldPw, { ip: '203.0.113.22' }), /incorrect/);
+
+    const { rows: [s] } = await q(`SELECT count(*)::int n FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE u.email='boarding5@dltservices.tech' AND s.revoked_at IS NULL`);
+    assert.equal(s.n, 1, 'only the session from the new password is live');
+    const { rows: [log] } = await q("SELECT reason FROM audit_logs WHERE action='admin.staff_password_reset'");
+    assert.equal(log.reason, 'Staff could not sign in at the door');
+    const { rows: [leak] } = await q('SELECT count(*)::int n FROM audit_logs WHERE reason LIKE $1', ['%' + pw + '%']);
+    assert.equal(leak.n, 0);
+  });
+
+  test('--reset never touches an admin or a missing account', async () => {
+    const before = (await q('SELECT count(*)::int n FROM user_credentials')).rows[0].n;
+    for (const who of ['owner@dlt.co.in', 'nobody@dltservices.tech']) {
+      const r = await create('--reset', who, 'Trying to take over this login');
+      assert.equal(r.ok, false, who);
+      assert.match(r.err, /not a boarding-staff account|No account/);
+    }
+    assert.equal((await q('SELECT count(*)::int n FROM user_credentials')).rows[0].n, before);
+    assert.equal((await q("SELECT count(*)::int n FROM audit_logs WHERE action='admin.staff_password_reset'")).rows[0].n, 0);
   });
 });
