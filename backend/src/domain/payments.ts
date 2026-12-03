@@ -920,6 +920,7 @@ export async function overrideRefund(input: {
 export async function createManualBooking(input: {
   tripId: string; type: 'COMPLIMENTARY' | 'PAID_EXTERNALLY';
   passengers: PassengerInput[]; contactPhone: string; reason: string; actorId: string; idempotencyKey?: string;
+  userId?: string; assignBlocked?: boolean; externalReference?: string; paymentConfirmed?: boolean;
 }) {
   /* N-1: role read from the database, never accepted as an argument. */
   await requireOperator({ userId: input.actorId, role: await roleOf(input.actorId) },
@@ -927,30 +928,52 @@ export async function createManualBooking(input: {
   if (!input.reason || input.reason.trim().length < 4)
     throw new AppError('VALIDATION', 'A reason is required for a manual booking');
   validatePassengers(input.passengers, input.contactPhone);
+  if (input.assignBlocked) {
+    await requireOperator({ userId: input.actorId, role: await roleOf(input.actorId) }, 'seat.block');
+    if (input.paymentConfirmed !== true || input.type !== 'PAID_EXTERNALLY' || !input.userId || input.passengers.length !== 1 ||
+        !input.externalReference?.trim())
+      throw new AppError('VALIDATION', 'Choose a customer and enter the collected QR payment reference for one blocked seat');
+  }
+  if (input.externalReference && input.externalReference.trim().length > 120)
+    throw new AppError('VALIDATION', 'Payment reference must be at most 120 characters');
 
   return withBookingCodeRetry(() => tx(async (c) => {
     if (input.idempotencyKey) {
       const prior = await claimIdempotency(c, input.idempotencyKey, 'booking.manual', input, { userId: input.actorId, role: 'SUPER_ADMIN' });
       if (prior) return prior;
     }
+    if (input.externalReference?.trim()) {
+      const ref = input.externalReference.trim();
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['dlt:external-payment:' + ref]);
+      const { rowCount } = await c.query(
+        "SELECT 1 FROM payments WHERE provider='MANUAL_EXTERNAL' AND provider_reference=$1", [ref]);
+      if (rowCount) throw new AppError('CONFLICT', 'That external payment reference is already recorded');
+    }
     const t = await requireTripAction(c, input.tripId, 'settle');
+    if (new Date(t.departure_at).getTime() <= Date.now())
+      throw new AppError('CONFLICT', 'That departure has already left');
+    if (input.userId) {
+      const { rows: [customer] } = await c.query(
+        "SELECT id FROM users WHERE id=$1 AND role='STUDENT' AND status='ACTIVE' FOR SHARE", [input.userId]);
+      if (!customer) throw new AppError('VALIDATION', 'Choose an active customer account');
+    }
 
     const comp = input.type === 'COMPLIMENTARY';
     const unit = comp ? 0 : t.price;
     const { rows: [b] } = await c.query(
       `INSERT INTO bookings (code, boarding_code, trip_id, status, kind, unit_price,
-                             total_amount, contact_phone, manual_reason)
-       VALUES (new_booking_code(), new_boarding_code(), $1, 'CONFIRMED', $2, $3, $4, $5, $6)
+                             total_amount, contact_phone, manual_reason, user_id)
+       VALUES (new_booking_code(), new_boarding_code(), $1, 'CONFIRMED', $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [input.tripId, comp ? 'MANUAL_COMPLIMENTARY' : 'MANUAL_EXTERNAL',
-       unit, unit * input.passengers.length, input.contactPhone, input.reason.trim()]);
+       unit, unit * input.passengers.length, input.contactPhone, input.reason.trim(), input.userId ?? null]);
 
-    for (const p of input.passengers) {
+    for (const p of [...input.passengers].sort((a,b) => a.seatNumber.localeCompare(b.seatNumber))) {
       const { rows: [s] } = await c.query(
         `SELECT * FROM trip_seats WHERE trip_id=$1 AND seat_number=$2 FOR UPDATE`,
         [input.tripId, p.seatNumber]);
-      if (!s || s.status !== 'AVAILABLE')
-        throw new AppError('CONFLICT', `Seat ${p.seatNumber} is not available`);
+      if (!s || s.status !== (input.assignBlocked ? 'BLOCKED' : 'AVAILABLE'))
+        throw new AppError('CONFLICT', `Seat ${p.seatNumber} is not ${input.assignBlocked ? 'blocked' : 'available'}`);
       const { rows: [pax] } = await c.query(
         `INSERT INTO booking_passengers (booking_id, trip_seat_id, name, student_id, phone,
                                          seat_number, seat_type)
@@ -958,8 +981,11 @@ export async function createManualBooking(input: {
         [b.id, s.id, p.name, p.studentId, p.phone ?? input.contactPhone, s.seat_number, s.seat_type]);
       await c.query(
         `UPDATE trip_seats SET status='BOOKED', booking_id=$2, hold_by=NULL,
-                hold_guest_token=NULL, hold_expires_at=NULL, updated_at=now() WHERE id=$1`,
+                hold_guest_token=NULL, hold_expires_at=NULL, block_reason=NULL, updated_at=now() WHERE id=$1`,
         [s.id, b.id]);
+      if (input.assignBlocked) await audit(c, { actorId: input.actorId }, 'seat.assigned', 'trip_seat', s.id,
+        `Seat ${s.seat_number} BLOCKED: ${s.block_reason ?? ''}`, `Seat ${s.seat_number} BOOKED · ${b.code}`,
+        input.reason.trim());
       await c.query(
         `INSERT INTO boarding_passes (passenger_id, booking_id, trip_id, qr_token)
          VALUES ($1,$2,$3, 'dlt.' || encode(gen_random_bytes(14),'hex'))`,
@@ -969,11 +995,16 @@ export async function createManualBooking(input: {
     /* The payment record says plainly what it is. A complimentary seat is
      * NOT_APPLICABLE and never presented as a provider payment. */
     await c.query(
-      `INSERT INTO payments (booking_id, amount, status, provider)
-       VALUES ($1,$2,$3,$4)`,
+      `INSERT INTO payments (booking_id, amount, status, provider, provider_reference)
+       VALUES ($1,$2,$3,$4,$5)`,
       [b.id, unit * input.passengers.length,
        comp ? 'NOT_APPLICABLE' : 'SUCCESS',
-       comp ? 'NONE_COMPLIMENTARY' : 'MANUAL_EXTERNAL']);
+       comp ? 'NONE_COMPLIMENTARY' : 'MANUAL_EXTERNAL', input.externalReference?.trim() || null]);
+
+    if (input.userId) await c.query(
+      `UPDATE waitlist_entries SET status='CONVERTED', booking_id=$3, updated_at=now()
+        WHERE trip_id=$1 AND user_id=$2 AND status='WAITING' AND seats_wanted=1`,
+      [input.tripId, input.userId, b.id]);
 
     await audit(c, { actorId: input.actorId }, 'booking.manual_created', 'booking', b.id,
       null, `${b.kind} ₹${b.total_amount}`, input.reason.trim());

@@ -59,18 +59,26 @@ export interface AuditQuery {
 export async function readAudit(f: AuditQuery) {
   const limit = Math.min(Math.max(Number(f.limit ?? 100), 1), 500);
   const { rows } = await query(
-    `SELECT id, actor_id AS "actorId", actor_name AS "actorName", actor_role AS "actorRole",
-            action, entity_type AS "entityType", entity_id AS "entityId",
-            before_value AS "before", after_value AS "after", reason, occurred_at AS "occurredAt"
-       FROM audit_logs
-      WHERE ($1::text IS NULL OR entity_type = $1)
-        AND ($2::text IS NULL OR entity_id = $2)
-        AND ($3::uuid IS NULL OR actor_id = $3)
-        AND ($4::text IS NULL OR action LIKE $4 || '%')
-        AND ($5::timestamptz IS NULL OR occurred_at >= $5)
-        AND ($6::timestamptz IS NULL OR occurred_at <= $6)
-        AND ($7::bigint IS NULL OR id < $7)
-      ORDER BY id DESC
+    `SELECT a.id, a.actor_id AS "actorId", a.actor_name AS "actorName", a.actor_role AS "actorRole",
+            a.action, a.entity_type AS "entityType", a.entity_id AS "entityId",
+            a.before_value AS "before", a.after_value AS "after", a.reason, a.occurred_at AS "occurredAt",
+            s.seat_number AS "seatNumber", s.trip_id AS "tripId", s.status AS "seatStatus",
+            t.departure_at AS "departureAt", r.origin, r.destination,
+            (a.action='seat.blocked' AND s.status='BLOCKED' AND t.status IN ('DRAFT','OPEN','BOOKING_CLOSED','BOARDING')
+             AND NOT EXISTS (SELECT 1 FROM audit_logs newer WHERE newer.entity_type='trip_seat'
+               AND newer.entity_id=a.entity_id AND newer.id>a.id)) AS "canReleaseSeat"
+       FROM audit_logs a
+       LEFT JOIN trip_seats s ON a.entity_type='trip_seat' AND s.id::text=a.entity_id
+       LEFT JOIN trips t ON t.id=s.trip_id
+       LEFT JOIN routes r ON r.id=t.route_id
+      WHERE ($1::text IS NULL OR a.entity_type = $1)
+        AND ($2::text IS NULL OR a.entity_id = $2)
+        AND ($3::uuid IS NULL OR a.actor_id = $3)
+        AND ($4::text IS NULL OR a.action LIKE $4 || '%')
+        AND ($5::timestamptz IS NULL OR a.occurred_at >= $5)
+        AND ($6::timestamptz IS NULL OR a.occurred_at <= $6)
+        AND ($7::bigint IS NULL OR a.id < $7)
+      ORDER BY a.id DESC
       LIMIT $8`,
     [f.entityType ?? null, f.entityId ?? null, f.actorId ?? null, f.action ?? null,
      f.from ?? null, f.to ?? null, f.cursor ?? null, limit]);

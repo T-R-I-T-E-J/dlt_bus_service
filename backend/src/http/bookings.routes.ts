@@ -262,6 +262,10 @@ export default function bookingRoutes(provider: PaymentProvider) {
       const body = z.object({
         tripId: UUID,
         type: z.enum(['COMPLIMENTARY', 'PAID_EXTERNALLY']),
+        userId: UUID.optional(),
+        assignBlocked: z.boolean().optional(),
+        paymentConfirmed: z.boolean().optional(),
+        externalReference: z.string().trim().min(1).max(120).optional(),
         passengers: z.array(PassengerSchema).min(1).max(MAX_SEATS_PER_BOOKING),
         contactPhone: z.string().min(10).max(15),
         reason: z.string().min(4).max(500),

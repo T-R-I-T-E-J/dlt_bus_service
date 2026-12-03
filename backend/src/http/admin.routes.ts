@@ -136,7 +136,9 @@ router.delete('/admin/trips/:id/seats/:seat/block', requirePermission('seat.bloc
   async (req, res, next) => {
     try {
       const seat = await admin.unblockSeat(
-        UUID.parse(req.params.id), SEAT.parse(req.params.seat), actorOf(req));
+        UUID.parse(req.params.id), SEAT.parse(req.params.seat), actorOf(req),
+        req.body?.reason === undefined ? undefined : REASON.parse(req.body.reason),
+        req.body?.expectedBlockEventId === undefined ? undefined : z.string().regex(/^\d+$/).parse(req.body.expectedBlockEventId));
       invalidatePublicTripCache();
       res.json({ seat });
     } catch (e) { next(e); }

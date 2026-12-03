@@ -268,3 +268,47 @@ test('a refused reopen reports the server error and leaves booking closed', asyn
   assert.equal(error, 'Cannot reopen after booking cutoff');
   assert.equal(p.state.data.allTrips[0].status, 'BOOKING_CLOSED');
 });
+
+
+function blockedSeatPage(api = {}) {
+  const p = admin(api, 'SUPER_ADMIN');
+  p.state.section = 'Trips'; p.state.seatTripId = 'T1';
+  p.state.data.allTrips = [{id:'T1',status:'OPEN',price:320,available:0,assignedStaff:[],staffUserIds:[],departureAt:iso(Date.now()+48*H)}];
+  p.state.data.seatMap = [{row:2,seats:[{seatNumber:'2A',status:'BLOCKED',blockReason:'Waiting customer'}]}];
+  return p;
+}
+
+test('a blocked seat opens assignment details without releasing it; paid assignment uses the chosen account and exact seat', async () => {
+  let saved;
+  const customer = {id:'C1',name:'Customer One',email:'customer@example.com',phone:'9876543210',studentId:'WU1234'};
+  const p = blockedSeatPage({admin:{students:async()=>[customer],createManualBooking:async input=>{saved=input;return {id:'B1',code:'DLT-TEST'};}}});
+  p._loadSeatMap=async()=>{};p._reloadTrips=async()=>{};
+  await p.renderVals().adminSeats[0].onPick();
+  assert.equal(p.renderVals().blockedPanel,true);
+  assert.equal(p.renderVals().blockedReason,'Waiting customer');
+  p.renderVals().onAssignCustomer({target:{value:'C1'}});
+  p.renderVals().onAssignRef({target:{value:'UTR-123'}});
+  p.renderVals().onAssignReason({target:{value:'Paid using office QR'}});
+  await p.renderVals().assignBlocked();
+  assert.equal(saved,undefined,'payment must be confirmed first');
+  p.renderVals().onAssignPaid({target:{checked:true}});
+  await p.renderVals().assignBlocked();
+  assert.equal(saved.userId,'C1');assert.equal(saved.externalReference,'UTR-123');
+  assert.equal(saved.passengers[0].seatNumber,'2A');assert.equal(saved.type,'PAID_EXTERNALLY');
+  assert.equal(saved.assignBlocked,true);assert.equal(saved.paymentConfirmed,true);
+  assert.equal(p.renderVals().blockedPanel,false);
+});
+
+test('audit shows blocked seat and reason, supports searching seat numbers, and releases the linked trip seat', async () => {
+  let released;
+  const p = admin({admin:{unblockSeat:async(...args)=>{released=args;}}});
+  p.state.section='Audit';p.state.auditQuery='2A';
+  p.state.data.auditRows=[{id:'123',action:'seat.blocked',entityType:'trip_seat',seatNumber:'2A',tripId:'T1',
+    departureAt:iso(Date.now()+48*H),occurredAt:iso(Date.now()),origin:'Woxsen',destination:'Miyapur',reason:'Reserved for customer',canReleaseSeat:true}];
+  p._loadSection=async()=>{};p._reloadTrips=async()=>{};
+  const row = p.renderVals().auditRows[0];
+  assert.match(row.action,/Seat 2A/);assert.equal(row.reason,'Reserved for customer');assert.equal(row.canRelease,true);
+  row.onRelease();p.renderVals().onReasonValue({target:{value:'Reservation cancelled'}});
+  await p.renderVals().confirmReason();
+  assert.deepEqual(released,['T1','2A','Reservation cancelled','123']);
+});

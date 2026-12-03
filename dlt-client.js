@@ -548,8 +548,8 @@ const admin = {
 
   blockSeat: (tripId, seat, reason) =>
     POST(`/admin/trips/${tripId}/seats/${seat}/block`, { reason }).then((r) => r.seat),
-  unblockSeat: (tripId, seat) =>
-    DEL(`/admin/trips/${tripId}/seats/${seat}/block`).then((r) => r.seat),
+  unblockSeat: (tripId, seat, reason, expectedBlockEventId) =>
+    DEL(`/admin/trips/${tripId}/seats/${seat}/block`, { body: reason || expectedBlockEventId ? { reason, expectedBlockEventId } : undefined }).then((r) => r.seat),
 
   vehicles: () => GET('/admin/vehicles').then((r) => r.vehicles),
   saveVehicle: (input) => POST('/admin/vehicles', input).then((r) => r.vehicle),
