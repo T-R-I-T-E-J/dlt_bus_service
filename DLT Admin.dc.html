@@ -340,10 +340,36 @@
         <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px">
           <div>
             <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Seat map · {{ seatTripLabel }}</div>
-            <p style="margin:9px 0 0;max-width:62ch;font-size:12.5px;line-height:1.55;color:#3D423C">Tap an available seat to take it off sale with a reason, or a blocked seat to release it. A booked seat cannot be blocked. Every change is audit logged.</p>
+            <p style="margin:9px 0 0;max-width:62ch;font-size:12.5px;line-height:1.55;color:#3D423C">Tap an available seat to take it off sale with a reason, or a blocked seat to assign it to a customer or release it. A booked seat cannot be blocked. Every change is audit logged.</p>
           </div>
           <button type="button" onClick="{{ closeSeatPanel }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:9px 14px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:40px">Close</button>
         </div>
+
+        <sc-if value="{{ blockedPanel }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-top:16px;padding:16px;background:#FAF8F4;border:1px solid rgba(14,16,20,.2)">
+            <h2 style="margin:0;font-size:17px">{{ blockedLabel }}</h2>
+            <p style="font-size:13px">Blocking reason: {{ blockedReason }}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px">
+              <button type="button" onClick="{{ releaseBlocked }}" disabled="{{ assignBusy }}" style="padding:10px 14px;background:#FFFFFF;border:1px solid rgba(14,16,20,.2);cursor:pointer;min-height:44px">Release seat</button>
+              <button type="button" onClick="{{ closeBlocked }}" disabled="{{ assignBusy }}" style="padding:10px 14px;background:none;border:1px solid rgba(14,16,20,.2);cursor:pointer;min-height:44px">Close seat details</button>
+            </div>
+            <sc-if value="{{ canAssignBlocked }}" hint-placeholder-val="{{ false }}">
+              <h3 style="margin:20px 0 8px;font-size:15px">Assign to a customer · {{ assignAmount }}</h3>
+              <p style="font-size:13px;line-height:1.6">Collect the fare through your QR code, verify receipt, then assign this ticket. It will appear in the selected account’s My Trips.</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+                <label>Find customer<input type="search" value="{{ assignQuery }}" onChange="{{ onAssignQuery }}" placeholder="Name, email, phone or student ID" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Customer account<select value="{{ assignCustomer }}" onChange="{{ onAssignCustomer }}" style="display:block;width:100%;padding:11px;margin-top:5px"><option value="">Choose customer</option><sc-for list="{{ assignCustomers }}" as="c" hint-placeholder-count="2"><option value="{{ c.id }}">{{ c.label }}</option></sc-for></select></label>
+                <label>Passenger name<input type="text" value="{{ assignName }}" onChange="{{ onAssignName }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Student ID<input type="text" value="{{ assignSid }}" onChange="{{ onAssignSid }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Phone<input type="tel" value="{{ assignPhone }}" onChange="{{ onAssignPhone }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>QR payment UTR / reference<input type="text" value="{{ assignRef }}" onChange="{{ onAssignRef }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Assignment reason<input type="text" value="{{ assignReason }}" onChange="{{ onAssignReason }}" placeholder="e.g. Reserved for a waiting customer" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+              </div>
+              <label style="display:block;margin:16px 0;font-size:13px"><input type="checkbox" checked="{{ assignPaid }}" onChange="{{ onAssignPaid }}" /> I verified that {{ assignAmount }} was received through QR payment.</label>
+              <button type="button" onClick="{{ assignBlocked }}" disabled="{{ assignBusy }}" style="padding:12px 16px;border:0;background:#0E4B34;color:#FFFFFF;cursor:pointer;min-height:44px">Assign paid ticket</button>
+            </sc-if>
+          </div>
+        </sc-if>
 
         <sc-if value="{{ canAssignStaff }}" hint-placeholder-val="{{ false }}">
           <div style="margin:16px 0 0;padding:14px 16px;background:#FAF8F4;border:1px solid rgba(14,16,20,.1)">
@@ -1249,7 +1275,11 @@
             <span style="font-family:'Martian Mono',monospace;font-size:9px;color:#7A7F77;font-variant-numeric:tabular-nums" data-cell-label="When">{{ a.at }}</span>
             <span style="color:#3D423C" data-cell-label="Actor">{{ a.actor }}</span>
             <span style="color:#0E1014" data-cell-label="Action">{{ a.action }}</span>
-            <span style="color:#4A4F49" data-cell-label="Reason">{{ a.reason }}</span>
+            <span style="color:#4A4F49" data-cell-label="Reason">{{ a.reason }}
+              <sc-if value="{{ a.canRelease }}" hint-placeholder-val="{{ false }}">
+                <button type="button" onClick="{{ a.onRelease }}" style="display:block;margin-top:8px;padding:8px 12px;border:1px solid rgba(14,16,20,.2);background:#FFFFFF;cursor:pointer;min-height:40px">Release seat</button>
+              </sc-if>
+            </span>
           </div>
         </sc-for>
       </div>
@@ -1409,7 +1439,7 @@ class Component extends DCLogic {
     data: {
       allTrips: null, vehicles: null, staff: null, routes: null,
       dashboard: null, bookingList: [], booking: null, seatMap: null,
-      manifest: null, boardingEvents: [], scannerTrip: null, payments: null, students: null,
+      manifest: null, boardingEvents: [], scannerTrip: null, payments: null, students: null, assignmentCustomers: [],
       reviews: null, requests: null, waitlist: null, schedulePoll: null, auditRows: null,
     },
     loading: {}, loadError: null,
@@ -1424,6 +1454,8 @@ class Component extends DCLogic {
     prompt: null, reasonValue: '', reasonChoice: '', reasonBusy: false,
     studentQuery: '', studentFilter: 'all', tripFilter: 'active',
     seatTripId: null, staffPick: '',
+    blockedPick: null, assignQuery: '', assignCustomer: '', assignName: '', assignSid: '', assignPhone: '', assignRef: '', assignReason: '', assignPaid: false, assignBusy: false,
+
     vehicleFormOpen: false, vfId: null, vfName: '', vfReg: '', vfRows: 11, vfStatus: 'AVAILABLE',
     bkContact: null,
     overrideOpen: false, ovAmount: '', ovReason: '', ovCancel: true,
@@ -2037,7 +2069,15 @@ class Component extends DCLogic {
        over the already-fetched, already-authorized page instead. */
     const auditRowsAll = (d.auditRows || []).map(a => ({
       at: DLT.fmt.dateTime(a.occurredAt), actor: (a.actorName || 'system') + ' · ' + (a.actorRole || ''),
-      action: a.action + (a.entityType ? ' · ' + a.entityType : ''), reason: a.reason || '—',
+      action: a.action + (a.seatNumber ? ' · Seat ' + a.seatNumber + ' · ' + DLT.fmt.when(a.departureAt) + ' · ' + a.origin + ' → ' + a.destination : a.entityType ? ' · ' + a.entityType : ''), reason: a.reason || '—',
+      canRelease: !!a.canReleaseSeat && allow('seat.block'),
+      onRelease: () => this.ask('Release seat ' + a.seatNumber,
+        DLT.fmt.when(a.departureAt) + ' · Blocking reason: ' + (a.reason || '—'),
+        'Release seat', 'e.g. Seat no longer needed for operations', async reason => {
+          await DLT.admin.unblockSeat(a.tripId, a.seatNumber, reason, String(a.id));
+          await Promise.all([this._loadSection('Audit'), this._reloadTrips()]);
+          this.ok('Seat ' + a.seatNumber + ' released. Audit logged.');
+        }),
     }));
     const auditQ = st.auditQuery.trim().toLowerCase();
     const auditRows = !auditQ ? auditRowsAll
@@ -2193,9 +2233,15 @@ class Component extends DCLogic {
           disabled: !blockable && !releasable,
           title: 'Seat ' + s.seatNumber + ' · ' + s.status.toLowerCase() +
             (s.blockReason ? ' — ' + s.blockReason : '') +
-            (blockable ? ' · tap to block' : releasable ? ' · tap to release' : ''),
+            (blockable ? ' · tap to block' : releasable ? ' · tap for options' : ''),
           onPick: () => {
-            if (releasable) { this._unblockSeat(seatTrip.id, s.seatNumber); return; }
+            if (releasable) {
+              if (this.state.assignBusy) return;
+              this.setState({ blockedPick: { tripId: seatTrip.id, seatNumber: s.seatNumber, reason: s.blockReason || '' },
+                assignCustomer: '', assignQuery: '', assignName: '', assignSid: '', assignPhone: '', assignRef: '', assignReason: '', assignPaid: false });
+              if (allow('booking.manual') && allow('student.read')) DLT.admin.students().then(customers => this._patch({ assignmentCustomers: customers })).catch(e => this.bad(e));
+              return;
+            }
             this.ask('Block seat ' + s.seatNumber,
               'Taking seat ' + s.seatNumber + ' off sale on ' + DLT.fmt.when(seatTrip.departureAt) +
               '. It stays out of the count until an operator releases it, and the reason is written to the audit log.',
@@ -2205,6 +2251,8 @@ class Component extends DCLogic {
         });
       });
     });
+    const blocked = st.blockedPick && seatTrip && st.blockedPick.tripId === seatTrip.id ? st.blockedPick : null;
+    const assignmentCustomers = (d.assignmentCustomers || []).filter(c => matches(st.assignQuery, [c.name, c.email, c.studentId, c.phone]));
     const mbTrips = allTrips.filter(t => ['OPEN', 'BOOKING_CLOSED', 'BOARDING'].includes(t.status) && t.available > 0);
     const policyQuote = (d.bookingQuote && d.bookingQuote.amount) || 0;
     let overrideCap = 0;
@@ -2242,7 +2290,55 @@ class Component extends DCLogic {
       seatPanelOpen: !!seatTrip,
       seatTripLabel: seatTrip ? DLT.fmt.when(seatTrip.departureAt) + ' · ' +
         (seatTrip.vehicle ? seatTrip.vehicle.name : '') + ' · ' + seatTrip.available + ' free' : '',
-      closeSeatPanel: () => this.setState({ seatTripId: null }),
+      closeSeatPanel: () => this.setState({ seatTripId: null, blockedPick: null }),
+      blockedPanel: !!blocked,
+      blockedLabel: blocked ? 'Seat ' + blocked.seatNumber + ' · ' + DLT.fmt.when(seatTrip.departureAt) : '',
+      blockedReason: blocked ? blocked.reason : '',
+      canAssignBlocked: !!blocked && ['OPEN','BOOKING_CLOSED','BOARDING'].includes(seatTrip.status) && new Date(seatTrip.departureAt).getTime() > Date.now() && allow('booking.manual') && allow('student.read') && allow('seat.block'),
+      assignQuery: st.assignQuery, onAssignQuery: e => this.setState({ assignQuery: e.target.value }),
+      assignCustomer: st.assignCustomer,
+      assignCustomers: assignmentCustomers.map(c => ({ id: c.id, label: c.name + ' · ' + c.email + (c.studentId ? ' · ' + c.studentId : '') })),
+      onAssignCustomer: e => {
+        const c = (d.assignmentCustomers || []).find(c => c.id === e.target.value);
+        this.setState({ assignCustomer: c ? c.id : '', assignName: c ? c.name : '', assignSid: c ? c.studentId || '' : '', assignPhone: c ? (c.phone || '').replace(/^\+91/, '') : '' });
+      },
+      assignName: st.assignName, onAssignName: e => this.setState({ assignName: e.target.value }),
+      assignSid: st.assignSid, onAssignSid: e => this.setState({ assignSid: e.target.value }),
+      assignPhone: st.assignPhone, onAssignPhone: e => this.setState({ assignPhone: e.target.value }),
+      assignRef: st.assignRef, onAssignRef: e => this.setState({ assignRef: e.target.value }),
+      assignReason: st.assignReason, onAssignReason: e => this.setState({ assignReason: e.target.value }),
+      assignPaid: st.assignPaid, onAssignPaid: e => this.setState({ assignPaid: e.target.checked }),
+      assignAmount: seatTrip ? DLT.fmt.money(seatTrip.price) : '',
+      assignBusy: st.assignBusy,
+      closeBlocked: () => this.setState({ blockedPick: null }),
+      releaseBlocked: () => {
+        if (!blocked) return;
+        this.ask('Release seat ' + blocked.seatNumber,
+          'Return this seat to sale. Blocking reason: ' + blocked.reason,
+          'Release seat', 'e.g. Seat no longer needed for operations', async reason => {
+            await DLT.admin.unblockSeat(blocked.tripId, blocked.seatNumber, reason);
+            this.setState({ blockedPick: null });
+            await Promise.all([this._loadSeatMap(blocked.tripId), this._reloadTrips()]);
+            this.ok('Seat ' + blocked.seatNumber + ' released. Audit logged.');
+          });
+      },
+      assignBlocked: async () => {
+        if (!blocked || this.state.assignBusy) return;
+        this.setState({ assignBusy: true });
+        try {
+          if (!st.assignCustomer) throw new Error('Choose the customer account');
+          if (!st.assignPaid) throw new Error('Confirm that the QR payment has been received');
+          if (!st.assignRef.trim()) throw new Error('Enter the QR payment UTR or reference');
+          const b = await DLT.admin.createManualBooking({ tripId: blocked.tripId, type: 'PAID_EXTERNALLY',
+            userId: st.assignCustomer, assignBlocked: true, paymentConfirmed: true, externalReference: st.assignRef.trim(),
+            contactPhone: st.assignPhone, reason: st.assignReason,
+            passengers: [{ seatNumber: blocked.seatNumber, name: st.assignName, studentId: st.assignSid, phone: st.assignPhone }] });
+          this.setState({ blockedPick: null });
+          await Promise.all([this._loadSeatMap(blocked.tripId), this._reloadTrips()]);
+          this.ok(b.code + ' assigned · seat ' + blocked.seatNumber + ' · QR payment recorded. The ticket is in the customer’s My Trips.');
+        } catch (e) { this.bad(e); }
+        finally { this.setState({ assignBusy: false }); }
+      },
       seatLegend: [
         { label: 'Available', bg: '#FFFFFF', bd: 'rgba(14,16,20,.32)' },
         { label: 'Booked', bg: '#DFDCD3', bd: 'rgba(14,16,20,.14)' },
@@ -2960,6 +3056,7 @@ class Component extends DCLogic {
           const rows = entries.map((a) => ({
             When: DLT.fmt.dateTime(a.occurredAt), Actor: a.actorName, Role: a.actorRole,
             Action: a.action, Entity: (a.entityType || '') + (a.entityId ? ' ' + a.entityId : ''),
+            Seat: a.seatNumber || '', Trip: a.departureAt ? DLT.fmt.when(a.departureAt) : '',
             From: a.before || '', To: a.after || '', Reason: a.reason || '',
           }));
           const cols = Object.keys(rows[0]);

@@ -57,19 +57,28 @@ export async function blockSeat(
     try {
       const { rows: [s] } = await c.query('SELECT * FROM block_seat($1,$2,$3,$4)',
         [tripId, seatNumber.toUpperCase(), why, actor.userId]);
-      await audit(c, actor, 'seat.blocked', 'trip_seat', s.id, 'AVAILABLE', 'BLOCKED', why);
+      await audit(c, actor, 'seat.blocked', 'trip_seat', s.id, 'AVAILABLE', `Seat ${s.seat_number} BLOCKED`, why);
       return { seatNumber: s.seat_number, status: s.status, reason: s.block_reason };
     } catch (e) { mapSqlError(e); }
   });
 }
 
-export async function unblockSeat(tripId: string, seatNumber: string, actor: Actor) {
+export async function unblockSeat(tripId: string, seatNumber: string, actor: Actor, reason?: string, expectedBlockEventId?: string) {
   await requirePermission(actor.role, 'seat.block');
   return tx(async (c) => {
     try {
+      await requireTripAction(c, tripId, 'seats');
+      const { rows: [before] } = await c.query(
+        'SELECT id,block_reason FROM trip_seats WHERE trip_id=$1 AND seat_number=$2 FOR UPDATE', [tripId, seatNumber.toUpperCase()]);
+      if (expectedBlockEventId && before) {
+        const { rows: [latest] } = await c.query(
+          "SELECT id,action FROM audit_logs WHERE entity_type='trip_seat' AND entity_id=$1 ORDER BY id DESC LIMIT 1", [before.id]);
+        if (latest?.action !== 'seat.blocked' || String(latest.id) !== expectedBlockEventId)
+          throw new AppError('CONFLICT', 'This seat has changed since that audit entry. Refresh the audit log.');
+      }
       const { rows: [s] } = await c.query('SELECT * FROM unblock_seat($1,$2)',
         [tripId, seatNumber.toUpperCase()]);
-      await audit(c, actor, 'seat.unblocked', 'trip_seat', s.id, 'BLOCKED', 'AVAILABLE', null);
+      await audit(c, actor, 'seat.unblocked', 'trip_seat', s.id, `Seat ${s.seat_number} BLOCKED`, 'AVAILABLE', reason ? needReason(reason, 'to release a seat') : before?.block_reason ?? null);
       return { seatNumber: s.seat_number, status: s.status };
     } catch (e) { mapSqlError(e); }
   });

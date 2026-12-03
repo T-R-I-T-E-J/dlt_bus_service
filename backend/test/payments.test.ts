@@ -1010,6 +1010,53 @@ describe('refund dispatch and refund webhooks [provider-simulated]', () => {
 /* ================================================================= manual */
 
 describe('§40 manual bookings', () => {
+  const blockedInput = () => ({ tripId: TRIP, type: 'PAID_EXTERNALLY' as const,
+    userId: BOB, assignBlocked: true, paymentConfirmed: true, externalReference: 'UTR-BLOCKED-123',
+    contactPhone: '9876543210', reason: 'QR payment received for reserved customer', actorId: SUPER,
+    passengers: [{ seatNumber: '6A', name: 'Bob Customer', studentId: 'WU208888' }] });
+
+  test('a blocked seat becomes an account-linked paid ticket with its payment reference and audit history', async () => {
+    await q("UPDATE trip_seats SET status='BLOCKED',block_reason='Reserved for waiting customer' WHERE trip_id=$1 AND seat_number='6A'", [TRIP]);
+    await q("INSERT INTO waitlist_entries (trip_id,user_id,position) VALUES ($1,$2,1)", [TRIP, BOB]);
+    const input = {...blockedInput(), idempotencyKey: 'blocked-seat-assignment-123'};
+    const b = await pay.createManualBooking(input);
+    assert.equal(b.status, 'CONFIRMED');
+    assert.equal(b.payment.reference, input.externalReference);
+    assert.equal(b.payment.provider, 'MANUAL_EXTERNAL');
+    assert.equal(b.passengers[0].seatNumber, '6A');
+    assert.ok((await pay.myBookings(BOB)).some(x => x.id === b.id));
+    assert.equal((await pay.myBookings(ALICE)).some(x => x.id === b.id), false);
+    const {rows: [seat]} = await q("SELECT status,block_reason,booking_id FROM trip_seats WHERE trip_id=$1 AND seat_number='6A'", [TRIP]);
+    assert.equal(seat.status, 'BOOKED'); assert.equal(seat.block_reason, null); assert.equal(seat.booking_id, b.id);
+    const {rows: [entry]} = await q('SELECT status,booking_id FROM waitlist_entries WHERE trip_id=$1', [TRIP]);
+    assert.equal(entry.status, 'CONVERTED'); assert.equal(entry.booking_id, b.id);
+    const {rows: [log]} = await q("SELECT * FROM audit_logs WHERE action='seat.assigned'");
+    assert.match(log.before_value, /6A.*Reserved for waiting customer/);
+    assert.match(log.after_value, new RegExp(b.code));
+    assert.equal((await pay.createManualBooking(input)).id, b.id, 'retries do not create a second ticket');
+  });
+
+  test('blocked assignment requires payment confirmation and refuses unavailable seats and inactive accounts atomically', async () => {
+    await q("UPDATE trip_seats SET status='BLOCKED',block_reason='Reserved' WHERE trip_id=$1 AND seat_number='6A'", [TRIP]);
+    await assert.rejects(pay.createManualBooking({...blockedInput(), paymentConfirmed: false}), /collected QR/);
+    await assert.rejects(pay.createManualBooking({...blockedInput(), externalReference: ''}), /collected QR/);
+    await assert.rejects(pay.createManualBooking({...blockedInput(), userId: SUPER}), /active customer/);
+    await assert.rejects(pay.createManualBooking({...blockedInput(), passengers: [{seatNumber:'6B', name:'Bob Customer',studentId:'WU208888'}]}), /not blocked/);
+    assert.equal((await q('SELECT count(*)::int n FROM bookings')).rows[0].n, 0);
+    assert.equal((await q("SELECT status FROM trip_seats WHERE trip_id=$1 AND seat_number='6A'", [TRIP])).rows[0].status,'BLOCKED');
+  });
+
+  test('two assignments cannot sell the same blocked seat or reuse one payment reference', async () => {
+    await q("UPDATE trip_seats SET status='BLOCKED',block_reason='Reserved' WHERE trip_id=$1 AND seat_number IN ('6A','6B')", [TRIP]);
+    const attempts = await Promise.allSettled([pay.createManualBooking(blockedInput()),
+      pay.createManualBooking({...blockedInput(), externalReference: 'OTHER-UTR'})]);
+    assert.equal(attempts.filter(x => x.status === 'fulfilled').length,1);
+    const {rows: [payment]} = await q("SELECT provider_reference FROM payments WHERE status='SUCCESS'");
+    await assert.rejects(pay.createManualBooking({...blockedInput(), externalReference: payment.provider_reference,
+      passengers:[{seatNumber:'6B',name:'Bob Customer',studentId:'WU208888'}]}), /already recorded/);
+    assert.equal((await q('SELECT count(*)::int n FROM bookings')).rows[0].n,1);
+  });
+
   test('a paid-externally booking records the fare against a manual provider', async () => {
     const b = await pay.createManualBooking({ tripId: TRIP, type: 'PAID_EXTERNALLY',
       contactPhone: '9876543210', reason: 'Paid in cash at the university office', actorId: SUPER,

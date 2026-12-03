@@ -239,7 +239,7 @@ describe('§13.4 seat blocking (F-13)', () => {
     assert.equal(out.reason, 'Seat belt torn');
     const [a] = await auditFor('seat.blocked');
     assert.equal(a.reason, 'Seat belt torn');
-    assert.equal(a.after_value, 'BLOCKED');
+    assert.equal(a.after_value, 'Seat 3A BLOCKED');
     assert.equal(a.actor_role, 'OPS_ADMIN');
   });
 
@@ -745,6 +745,25 @@ describe('reports — the server computes every total', () => {
 /* ================================================================= audit */
 
 describe('the audit log (Admin Spec §9–§10)', () => {
+  test('seat audit entries include trip, seat and reason; only the current block can be released', async () => {
+    await admin.blockSeat(TRIP, '3A', 'Reserved for waiting customer', sup());
+    let log = await readAudit({action:'seat.blocked'});
+    const original = log.entries[0];
+    assert.equal(original.seatNumber, '3A'); assert.equal(original.tripId, TRIP);
+    assert.equal(original.reason, 'Reserved for waiting customer');
+    assert.ok(original.departureAt); assert.equal(original.origin, 'Woxsen');
+    assert.equal(original.canReleaseSeat, true);
+    await admin.unblockSeat(TRIP, '3A', sup(), 'Reservation no longer needed');
+    log = await readAudit({action:'seat.blocked'});
+    assert.equal(log.entries[0].canReleaseSeat, false);
+    assert.equal((await readAudit({action:'seat.unblocked'})).entries[0].reason, 'Reservation no longer needed');
+    await admin.blockSeat(TRIP, '3A', 'New reservation', sup());
+    await assert.rejects(admin.unblockSeat(TRIP, '3A', sup(), 'Old audit row selected', String(original.id)), /changed since/);
+    log = await readAudit({action:'seat.blocked'});
+    assert.equal(log.entries[0].canReleaseSeat, true);
+    assert.equal(log.entries.find(x => x.id === original.id).canReleaseSeat, false);
+  });
+
   test('records actor, action, target, before, after and reason', async () => {
     await admin.blockSeat(TRIP, '3A', 'Seat belt torn', sup());
     const [a] = await auditFor('seat.blocked');
@@ -753,7 +772,7 @@ describe('the audit log (Admin Spec §9–§10)', () => {
     assert.equal(a.actor_role, 'SUPER_ADMIN');
     assert.equal(a.entity_type, 'trip_seat');
     assert.equal(a.before_value, 'AVAILABLE');
-    assert.equal(a.after_value, 'BLOCKED');
+    assert.equal(a.after_value, 'Seat 3A BLOCKED');
     assert.equal(a.reason, 'Seat belt torn');
     assert.ok(a.occurred_at);
   });
