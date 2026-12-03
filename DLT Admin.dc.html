@@ -2600,7 +2600,8 @@ class Component extends DCLogic {
           canSeats: allow('seat.block') && ['DRAFT','OPEN','BOOKING_CLOSED','BOARDING'].includes(t.status),
           onSeats: () => {
             const id = st.seatTripId === t.id ? null : t.id;
-            this.setState({ seatTripId: id });
+            this.setState({ seatTripId: id, blockedPick: null });
+            this._patch({ seatMap: null });
             if (id) this._loadSeatMap(id);
           },
           onCancel: () => this.setState({ cancelTripId: t.id, cancelReason: '', toast: null }),
