@@ -31,12 +31,22 @@
   :focus-visible { outline: 2px solid #0E4B34; outline-offset: 2px; }
   @keyframes dltRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes dltFlash { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  @keyframes dltSheet { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  @keyframes dltFade { from { opacity: 0; } to { opacity: 1; } }
+  /* The reason panel: a bottom sheet on phones, a centred dialog on wider screens. */
+  @media (min-width: 721px) {
+    [data-reason-sheet] { top: 50% !important; bottom: auto !important; left: 50% !important; right: auto !important;
+      transform: translate(-50%,-50%); border-radius: 8px !important; animation: dltFade .18s ease !important; }
+  }
+  @media (hover: hover) {
+    [data-reason-chip]:hover { border-color: #0E4B34 !important; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
   }
   [data-m="wide"] { overflow-x: auto; }
   @media (max-width: 900px) {
-    [data-m="shell"] { grid-template-columns: minmax(0,1fr) !important; }
+    [data-m="shell"] { grid-template-columns: minmax(0,1fr) !important; align-content: start; }
     [data-m="side"] { position: static !important; height: auto !important; }
     [data-m="nav"] { flex-direction: row !important; flex-wrap: wrap !important; }
   }
@@ -326,20 +336,6 @@
       </div>
     </sc-if>
 
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
-    </sc-if>
     <sc-if value="{{ validation }}" hint-placeholder-val="{{ false }}">
       <div style="margin:16px 0 0;background:#FFFFFF;border:1px solid {{ validBd }};border-top:2px solid {{ validAccent }};padding:18px 20px;animation:dltRise .25s ease">
         <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:{{ validAccent }}">{{ validTitle }}</div>
@@ -556,11 +552,18 @@
               </div>
             </sc-for>
           </dl>
+          <sc-if value="{{ canMoveBooking }}" hint-placeholder-val="{{ false }}">
+            <div style="margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.1)">
+              <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Change departure (operations only)</div>
+              <p style="margin:8px 0 0;max-width:62ch;font-size:12.5px;line-height:1.55;color:#3D423C">Same booking code and payment. Seats move to the new departure and each pass gets a new QR code.</p>
+              <button type="button" onClick="{{ moveBk }}" style="margin:10px 0 0;border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Move to another trip…</button>
+            </div>
+          </sc-if>
           <sc-if value="{{ canCancelBooking }}" hint-placeholder-val="{{ false }}">
             <div style="margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.1)">
               <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Booking contact (§14.3 · this booking only)</div>
               <div style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:9px;align-items:center">
-                <input type="tel" value="{{ bkContact }}" onChange="{{ onBkContact }}" placeholder="10-digit mobile" style="width:200px;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
+                <input type="tel" aria-label="Booking contact number" value="{{ bkContact }}" onChange="{{ onBkContact }}" placeholder="10-digit mobile" style="width:200px;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
                 <button type="button" onClick="{{ saveBkContact }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Save contact</button>
               </div>
             </div>
@@ -800,7 +803,7 @@
           <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560">{{ pendingCount }} to board</span>
         </div>
         <div style="padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.1)">
-          <input type="search" value="{{ manifestQuery }}" onChange="{{ onManifestQuery }}" aria-label="Find a passenger" placeholder="Name, student ID, seat or booking" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.18);border-radius:2px;background:#FCFBF8;font-size:13px;min-height:44px" />
+          <input type="search" value="{{ manifestQuery }}" onChange="{{ onManifestQuery }}" aria-label="Find a passenger" placeholder="Name, student ID, phone, seat or booking" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.18);border-radius:2px;background:#FCFBF8;font-size:16px;min-height:44px" />
         </div>
         <div data-m="wide">
           <div style="min-width:520px" data-ops-table data-ops-manifest>
@@ -853,20 +856,6 @@
       </div>
     </div>
 
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px;animation:dltRise .25s ease">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" placeholder="{{ reasonPlaceholder }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
-    </sc-if>
 
     <div style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.14);padding:16px">
       <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">After departure</div>
@@ -906,20 +895,6 @@
         </sc-for>
       </div>
     </div>
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px;animation:dltRise .25s ease">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" placeholder="{{ reasonPlaceholder }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
-    </sc-if>
   </section>
   </sc-if>
 
@@ -959,20 +934,6 @@
     <sc-if value="{{ emptyWaitlist }}" hint-placeholder-val="{{ false }}">
       <p style="margin:16px 0 0;font-size:13px;color:#4A4F49">Nobody is waiting on this trip.</p>
     </sc-if>
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
-    </sc-if>
   </section>
   </sc-if>
 
@@ -981,7 +942,24 @@
   <section>
     <h1 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em">Students</h1>
     <p style="margin:9px 0 0;max-width:62ch;font-size:13px;line-height:1.6;color:#3D423C">Emergency contacts are not listed here. Revealing one is a sensitive action: it needs a reason and is written to the audit log.</p>
-    <div data-m="wide" style="margin:18px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
+    <div style="margin:16px 0 0;display:grid;gap:10px;max-width:720px">
+      <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" aria-label="Search students" placeholder="Search name, email, student ID or phone" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;min-height:48px" />
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <div role="group" aria-label="Filter students" style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{ studentFilters }}" as="f" hint-placeholder-count="3">
+            <button type="button" onClick="{{ f.onPick }}" aria-pressed="{{ f.on }}" style="background:{{ f.bg }};color:{{ f.fg }};border:1px solid {{ f.bd }};padding:10px 13px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ f.label }} · {{ f.count }}</button>
+          </sc-for>
+        </div>
+        <span aria-live="polite" style="margin-left:auto;font-size:12px;color:#5F6560;font-variant-numeric:tabular-nums">{{ studentCountLabel }}</span>
+      </div>
+    </div>
+    <sc-if value="{{ noStudentMatch }}" hint-placeholder-val="{{ false }}">
+      <div style="margin:14px 0 0;padding:16px;background:#FFFFFF;border:1px dashed rgba(14,16,20,.25);font-size:13px;color:#3D423C;display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+        <span>No student matches that search.</span>
+        <button type="button" onClick="{{ clearStudentQuery }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Clear search</button>
+      </div>
+    </sc-if>
+    <div data-m="wide" style="margin:14px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
       <div style="min-width:820px" data-ops-table>
         <div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 128px 84px 84px auto;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
           <span>Student</span><span>Student ID</span><span>Phone</span><span>Bookings</span><span>Email</span><span>Action</span>
@@ -1005,20 +983,6 @@
         </sc-for>
       </div>
     </div>
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
-    </sc-if>
   </section>
   </sc-if>
 
@@ -1086,20 +1050,6 @@
     </div>
     <sc-if value="{{ noRequests }}" hint-placeholder-val="{{ false }}">
       <p style="margin:18px 0 0;font-size:13px;color:#4A4F49">No open requests.</p>
-    </sc-if>
-    <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
-      <div role="dialog" aria-label="Reason required" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(184,115,10,.4);border-top:2px solid #B8730A;padding:18px 20px">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">{{ reasonTitle }}</div>
-        <p style="margin:10px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ reasonBlurb }}</p>
-        <label style="display:block;margin:14px 0 0;max-width:460px">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required)</span>
-          <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-        </label>
-        <div style="margin:16px 0 0;display:flex;gap:10px">
-          <button type="button" onClick="{{ confirmReason }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ reasonCta }}</button>
-          <button type="button" onClick="{{ cancelReasonPrompt }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Cancel</button>
-        </div>
-      </div>
     </sc-if>
 
   </section>
@@ -1267,6 +1217,47 @@
   </div>
   </sc-if>
 
+  <!-- One reason panel for every audited action. It opens over the page
+       where staff are working, instead of at the end of a long list, with
+       one-tap reasons for the common cases. Every reason is still audited. -->
+  <sc-if value="{{ reasonPromptOpen }}" hint-placeholder-val="{{ false }}">
+    <div data-reason-backdrop onClick="{{ cancelReasonPrompt }}" style="position:fixed;inset:0;z-index:90;background:rgba(14,16,20,.5);animation:dltFade .18s ease"></div>
+    <div data-reason-sheet role="dialog" aria-modal="true" aria-labelledby="reason-title" onKeyDown="{{ onReasonKey }}" style="position:fixed;left:0;right:0;bottom:0;z-index:91;margin:0 auto;width:100%;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;background:#FFFFFF;border-top:3px solid #B8730A;border-radius:12px 12px 0 0;padding:16px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -18px 44px -26px rgba(14,16,20,.65);animation:dltSheet .22s ease">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+        <h2 id="reason-title" style="margin:6px 0 0;font-size:17px;font-weight:700;letter-spacing:-.01em;color:#0E1014">{{ reasonTitle }}</h2>
+        <button type="button" onClick="{{ cancelReasonPrompt }}" aria-label="Close" style="background:none;border:0;font-size:24px;line-height:1;color:#5F6560;cursor:pointer;min-width:44px;min-height:44px;margin:-6px -12px 0 0">×</button>
+      </div>
+      <p style="margin:4px 0 0;font-size:13px;line-height:1.55;color:#3D423C">{{ reasonBlurb }}</p>
+      <sc-if value="{{ reasonHasChoices }}" hint-placeholder-val="{{ false }}">
+        <label style="display:block;margin:14px 0 0">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">{{ reasonChoiceLabel }}</span>
+          <select value="{{ reasonChoice }}" onChange="{{ onReasonChoice }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;min-height:44px">
+            <option value="">{{ reasonChoicePlaceholder }}</option>
+            <sc-for list="{{ reasonChoices }}" as="c" hint-placeholder-count="3">
+              <option value="{{ c.value }}">{{ c.label }}</option>
+            </sc-for>
+          </select>
+        </label>
+      </sc-if>
+      <sc-if value="{{ reasonHasPresets }}" hint-placeholder-val="{{ false }}">
+        <div style="margin:14px 0 0;display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Quick reason</div>
+        <div role="group" aria-label="Quick reasons" style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{ reasonPresets }}" as="r" hint-placeholder-count="4">
+            <button type="button" data-reason-chip onClick="{{ r.onPick }}" aria-pressed="{{ r.pressed }}" style="border:1px solid {{ r.bd }};background:{{ r.bg }};color:{{ r.fg }};padding:10px 12px;border-radius:2px;font-size:13px;font-weight:600;line-height:1.3;text-align:left;cursor:pointer;min-height:44px">{{ r.label }}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+      <label style="display:block;margin:14px 0 0">
+        <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">{{ reasonFieldLabel }}</span>
+        <input type="text" value="{{ reasonValue }}" onChange="{{ onReasonValue }}" placeholder="{{ reasonPlaceholder }}" maxlength="500" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;min-height:44px" />
+      </label>
+      <div style="margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px">
+        <button type="button" onClick="{{ confirmReason }}" disabled="{{ reasonBusy }}" style="flex:1 1 180px;background:#0E1014;color:#F7F5F0;border:0;padding:12px 19px;border-radius:2px;font-size:14px;font-weight:600;cursor:pointer;min-height:48px">{{ reasonCta }}</button>
+        <button type="button" onClick="{{ cancelReasonPrompt }}" style="flex:0 1 120px;border:1px solid rgba(14,16,20,.2);background:none;padding:11px 18px;border-radius:2px;font-size:14px;font-weight:600;cursor:pointer;min-height:48px">Cancel</button>
+      </div>
+    </div>
+  </sc-if>
+
   </main>
 </div>
 </x-dc>
@@ -1276,6 +1267,52 @@
 /* Operations console. Every action calls DLT, which enforces the permission,
    demands a reason where the specification demands one, and writes the audit
    entry. Nothing here is a message-only stub. */
+/* One-tap reasons per audited action. Staff can still type their own. */
+const REASON_PRESETS = {
+  'Manual boarding': ['Showed an existing pass (screenshot or download)', 'QR would not scan', 'Phone dead or no internet',
+    'Student ID checked at the door', 'Name is on the passenger list'],
+  'Deny boarding': ['No student ID', 'Not on this booking', 'Wrong departure', 'Safety or conduct'],
+  'Confirm no-show': ['Did not arrive by departure', 'Called, no answer', 'Said they are not travelling'],
+  'Mark trip departed': ['Left on time', 'Left late, everyone aboard'],
+  'Complete this trip': ['Arrived at Miyapur', 'Trip finished'],
+  'Move to another trip': ['Student asked for a different time', 'Missed this bus', 'Class or exam clash', 'Trip cancelled or merged'],
+  'Update the booking contact': ['Student gave a new number', 'Old number not reachable'],
+};
+/* "Today", "Tomorrow" or the date, in India time. */
+const IST_DAY = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+function dayLabel(d) {
+  const day = IST_DAY(d), today = IST_DAY(Date.now()), tomorrow = IST_DAY(Date.now() + 86400000);
+  return day === today ? 'Today' : day === tomorrow ? 'Tomorrow' : DLT.fmt.date(d);
+}
+/* Search that ignores case, spaces, dashes and a leading +91. */
+const norm = v => String(v == null ? '' : v).toLowerCase().replace(/[\s\-()+]/g, '');
+function matches(q, fields) {
+  /* "+91 98765", "91-98765" or a full 91XXXXXXXXXX: drop the country code */
+  const n = norm(String(q == null ? '' : q).trim().replace(/^(\+\s*91|91[\s-]+)/, '')).replace(/^91(?=[6-9]\d{9}$)/, '');
+  if (!n) return true;
+  return fields.some(f => norm(f).indexOf(n) >= 0);
+}
+
+/* The departure staff most likely mean right now: today's (India time)
+   boarding trip; else today's live trip nearest now, upcoming first; else the
+   next upcoming one; else any boarding trip. Never an old day's trip just
+   because it is still open. */
+const LIVE = ['OPEN', 'BOOKING_CLOSED', 'BOARDING'];
+const allTripsById = trips => (trips || []).reduce((m, t) => (m[t.id] = t, m), {});
+function pickBoardingTrip(trips, now) {
+  const today = IST_DAY(now);
+  const at = t => new Date(t.departureAt).getTime();
+  const todays = trips.filter(t => IST_DAY(t.departureAt) === today && t.status !== 'COMPLETED' && t.status !== 'CANCELLED' && t.status !== 'DRAFT');
+  const boardingToday = todays.filter(t => t.status === 'BOARDING').sort((a, b) => Math.abs(at(a) - now) - Math.abs(at(b) - now));
+  if (boardingToday.length) return boardingToday[0];
+  const upcomingToday = todays.filter(t => LIVE.indexOf(t.status) >= 0 && at(t) >= now - 30 * 60000).sort((a, b) => at(a) - at(b));
+  if (upcomingToday.length) return upcomingToday[0];
+  if (todays.length) return todays.slice().sort((a, b) => Math.abs(at(a) - now) - Math.abs(at(b) - now))[0];
+  const next = trips.filter(t => LIVE.indexOf(t.status) >= 0 && at(t) >= now).sort((a, b) => at(a) - at(b));
+  if (next.length) return next[0];
+  return trips.find(t => t.status === 'BOARDING') || null;
+}
+
 class Component extends DCLogic {
   /* Migrated off dlt-store.js onto the real backend through dlt-client.js,
    * same architecture as Booking/Dashboard/Account: DLT.boot() once, every
@@ -1306,7 +1343,8 @@ class Component extends DCLogic {
     validation: null, validationTripId: null,
     cancelTripId: null, cancelReason: '', template: null,
     repTripId: '', repFrom: '', repTo: '', preview: null,
-    prompt: null, reasonValue: '',
+    prompt: null, reasonValue: '', reasonChoice: '', reasonBusy: false,
+    studentQuery: '', studentFilter: 'all',
     seatTripId: null, staffPick: '',
     vehicleFormOpen: false, vfId: null, vfName: '', vfReg: '', vfRows: 11, vfStatus: 'AVAILABLE',
     bkContact: null,
@@ -1458,7 +1496,7 @@ class Component extends DCLogic {
 
   _go = (section) => {
     if (section !== 'Boarding') this._stopCamera();
-    this.setState({ section, toast: null, prompt: null, reasonValue: '', cameraOn: section === 'Boarding' && this.state.cameraOn });
+    this.setState({ section, toast: null, prompt: null, reasonValue: '', reasonChoice: '', cameraOn: section === 'Boarding' && this.state.cameraOn });
     this._loadSection(section);
   };
 
@@ -1469,10 +1507,7 @@ class Component extends DCLogic {
       return t && t.assigned ? t.trip.id : null;
     }
     if (st.boardTripId) return st.boardTripId;
-    const trips = st.data.allTrips || [];
-    const t = trips.find((t) => t.status === 'BOARDING')
-      || trips.find((t) => t.status === 'BOOKING_CLOSED')
-      || trips.find((t) => t.status === 'OPEN');
+    const t = pickBoardingTrip(st.data.allTrips || [], Date.now());
     return t ? t.id : null;
   }
   async _loadBoarding(opts = {}) {
@@ -1582,18 +1617,66 @@ class Component extends DCLogic {
     } catch (e) { this.bad(e); }
   }
 
-  /* ---- the reason prompt every audited action goes through ---- */
-  ask(title, blurb, cta, placeholder, run) {
-    this.setState({ prompt: { title, blurb, cta, placeholder, run }, reasonValue: '' });
+  /* ---- the reason prompt every audited action goes through ----
+     opts.presets: one-tap reasons (defaults by title below); opts.choices:
+     a required pick (e.g. which departure), passed to run(reason, choice). */
+  ask(title, blurb, cta, placeholder, run, opts = {}) {
+    this.setState({ prompt: { title, blurb, cta, placeholder, run,
+      presets: opts.presets || REASON_PRESETS[title] || [],
+      choices: opts.choices || null, choiceLabel: opts.choiceLabel || 'Choose',
+      choicePlaceholder: opts.choicePlaceholder || 'Choose…' },
+      reasonValue: '', reasonChoice: opts.defaultChoice || '', reasonBusy: false });
+    if (typeof document !== 'undefined') {
+      this._reasonReturnFocus = document.activeElement;
+      setTimeout(() => {
+        const el = document.querySelector('[data-reason-sheet] select, [data-reason-sheet] [data-reason-chip], [data-reason-sheet] input');
+        if (el && el.focus) el.focus();
+      }, 60);
+    }
   }
+  cancelReasonPrompt = () => {
+    if (this.state.reasonBusy) return;
+    this.setState({ prompt: null, reasonValue: '', reasonChoice: '' });
+    const back = this._reasonReturnFocus; this._reasonReturnFocus = null;
+    if (back && back.isConnected && back.focus) setTimeout(() => back.focus(), 0);
+  };
   confirmReason = async () => {
     const p = this.state.prompt;
-    if (!p) return;
+    if (!p || this.state.reasonBusy) return;
+    if (p.choices && !this.state.reasonChoice) { this.bad(new Error('Choose ' + p.choiceLabel.toLowerCase() + ' first')); return; }
+    if (String(this.state.reasonValue || '').trim().length < 4) { this.bad(new Error('Pick a quick reason or type one')); return; }
+    this.setState({ reasonBusy: true });
     try {
-      await p.run(this.state.reasonValue);
-      this.setState({ prompt: null, reasonValue: '' });
-    } catch (e) { this.bad(e); }
+      await p.run(this.state.reasonValue.trim(), this.state.reasonChoice);
+      this.setState({ prompt: null, reasonValue: '', reasonChoice: '', reasonBusy: false });
+      const back = this._reasonReturnFocus; this._reasonReturnFocus = null;
+      if (back && back.isConnected && back.focus) setTimeout(() => back.focus(), 0);
+    } catch (e) { this.setState({ reasonBusy: false }); this.bad(e); }
   };
+
+  /* ---- move a confirmed booking to another departure (operations only) ---- */
+  _askMove(info) {
+    const now = Date.now();
+    const choices = (this.state.data.allTrips || [])
+      .filter(t => t.id !== info.fromTripId && ['OPEN', 'BOOKING_CLOSED', 'BOARDING'].indexOf(t.status) >= 0
+        && new Date(t.departureAt).getTime() > now
+        && (info.unitPrice == null || t.price == null || Number(t.price) === Number(info.unitPrice)))
+      .sort((a, b) => new Date(a.departureAt) - new Date(b.departureAt))
+      .map(t => ({ value: t.id, label: dayLabel(t.departureAt) + ' · ' + DLT.fmt.time(t.departureAt)
+        + (t.available != null ? ' · ' + t.available + ' free' : '') }));
+    this.ask('Move to another trip',
+      (info.who ? info.who + ' · ' : '') + info.code + '. Seats are freed here and booked on the new departure; '
+        + 'each pass gets a new QR code, so the student must reopen My Trips. Fare and payment stay the same.',
+      'Move booking', 'Or type your own reason',
+      async (reason, tripId) => {
+        const r = await DLT.admin.moveBooking(info.bookingId, tripId, reason);
+        this.ok(r.code + ' moved to ' + dayLabel(r.toDepartureAt) + ' ' + DLT.fmt.time(r.toDepartureAt)
+          + ' · seat' + (r.moved === 1 ? ' ' : 's ') + r.seats + '. New passes issued; audit logged.');
+        await Promise.all([this._reloadTrips({ silent: true }),
+          info.afterMove ? info.afterMove() : Promise.resolve()]);
+      },
+      { choices, choiceLabel: 'Move to', choicePlaceholder: choices.length ? 'Choose a departure…' : 'No other open departure with this fare' });
+  }
 
   /* ---- camera scanning. Two decoders, one validation chain ---- */
   async _decoder() {
@@ -1788,9 +1871,9 @@ class Component extends DCLogic {
     const boardTripInfo = manifestData.trip;
     const manifest = manifestData.passengers || [];
     const boardingEvents = d.boardingEvents || [];
-    const q = st.manifestQuery.trim().toLowerCase();
-    const filteredManifest = manifest.filter(p => !q ||
-      (p.name + ' ' + p.studentId + ' ' + p.seatNumber + ' ' + p.bookingCode + ' ' + (p.contactPhone || p.phone || '')).toLowerCase().indexOf(q) >= 0);
+    const filteredManifest = manifest.filter(p => matches(st.manifestQuery,
+      [p.name, p.studentId, p.seatNumber, p.bookingCode, p.boardingCode, p.contactPhone, p.phone]));
+    const boardTrip = allTripsById(d.allTrips)[tripId] || null;
     const boardedCount = manifest.filter(p => p.boardingStatus === 'BOARDED').length;
     const scan = st.scan;
     const tone = !scan ? ['rgba(247,245,240,.06)', '#F7F5F0']
@@ -1920,7 +2003,11 @@ class Component extends DCLogic {
     }));
 
     /* ---------- students, feedback, requests ---------- */
-    const students = (d.students || []).map(s => ({
+    const allStudents = d.students || [];
+    const studentPool = allStudents.filter(s => st.studentFilter === 'unverified' ? !s.emailVerified
+      : st.studentFilter === 'booked' ? Number(s.bookings) > 0 : true);
+    const studentMatches = studentPool.filter(s => matches(st.studentQuery, [s.name, s.email, s.studentId, s.phone]));
+    const students = studentMatches.map(s => ({
       name: s.name, email: s.email, studentId: s.studentId || '—', phone: s.phone || '—',
       bookings: s.bookings, verified: s.emailVerified ? 'Verified' : 'Unverified',
       verifiedFg: s.emailVerified ? '#0E4B34' : '#8A5A0E',
@@ -2467,6 +2554,15 @@ class Component extends DCLogic {
         { k: 'Type', v: booking.bookingType.replace(/_/g, ' '), fg: '#0E1014' },
         { k: 'Contact', v: booking.contactPhone || '—', fg: '#0E1014' },
       ] : [],
+      canMoveBooking: !!booking && allow('booking.move') && booking.status === 'CONFIRMED' && !!booking.trip && !!booking.trip.id
+        && ['OPEN', 'BOOKING_CLOSED', 'BOARDING'].indexOf(booking.trip.status) >= 0,
+      moveBk: async () => {
+        if (!booking) return;
+        if (!d.allTrips) { try { await this._reloadTrips({ silent: true }); } catch (e) { this.bad(e); return; } }
+        const owner = booking.owner ? booking.owner.name : '';
+        this._askMove({ bookingId: booking.id, code: booking.code, fromTripId: booking.trip.id, who: owner,
+          unitPrice: booking.unitPrice, afterMove: () => this._loadBooking(booking.id) });
+      },
       canCancelBooking: !!booking && allow('booking.cancel') &&
         ['CANCELLED_BY_DLT', 'CANCELLED_BY_STUDENT'].indexOf(booking.status) < 0,
       adminReason: st.adminReason,
@@ -2533,7 +2629,8 @@ class Component extends DCLogic {
       showScanner: () => this.setState({ boardView: 'scan' }),
       boardTripId: tripId || '',
       boardTripOptions: allTrips.filter(t => ['OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DEPARTED'].indexOf(t.status) >= 0)
-        .map(t => ({ id: t.id, label: DLT.fmt.when(t.departureAt) + ' · ' + t.status.replace('_', ' ') })),
+        .slice().sort((a, b) => new Date(a.departureAt) - new Date(b.departureAt))
+        .map(t => ({ id: t.id, label: dayLabel(t.departureAt) + ' · ' + DLT.fmt.time(t.departureAt) + ' · ' + t.status.replace(/_/g, ' ').toLowerCase() })),
       onBoardTrip: e => { this._stopCamera(); this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: e.target.value, scan: null, choose: null, manualToken: '', prompt: null, reasonValue: '' }, () => this._loadBoarding()); },
       boardedCount, manifestCount: manifest.length,
       pendingCount: manifest.filter(x => x.boardingStatus === 'NOT_BOARDED').length,
@@ -2614,6 +2711,13 @@ class Component extends DCLogic {
               }),
           });
         }
+        if (x.boardingStatus === 'NOT_BOARDED' && x.bookingId && allow('booking.move')) {
+          actions.push({
+            label: 'Move trip', bd: 'rgba(14,75,52,.45)', fg: '#0E4B34',
+            onPick: () => this._askMove({ bookingId: x.bookingId, code: x.bookingCode, fromTripId: tripId,
+              who: x.name, unitPrice: boardTrip ? boardTrip.price : null, afterMove: () => this._loadBoarding() }),
+          });
+        }
         const rawPhone = String(x.contactPhone || x.phone || '').replace(/\D/g, '');
         const callNumber = /^[6-9]\d{9}$/.test(rawPhone) ? '+91' + rawPhone
           : /^91[6-9]\d{9}$/.test(rawPhone) ? '+' + rawPhone : null;
@@ -2683,6 +2787,19 @@ class Component extends DCLogic {
 
       /* students, feedback, requests */
       students,
+      studentQuery: st.studentQuery,
+      onStudentQuery: e => this.setState({ studentQuery: e.target.value }),
+      clearStudentQuery: () => this.setState({ studentQuery: '', studentFilter: 'all' }),
+      studentFilters: [['all', 'All', allStudents.length],
+        ['unverified', 'Unverified', allStudents.filter(s => !s.emailVerified).length],
+        ['booked', 'Has bookings', allStudents.filter(s => Number(s.bookings) > 0).length]].map(([key, label, count]) => {
+        const on = st.studentFilter === key;
+        return { label, count, on: on ? 'true' : 'false', bg: on ? '#0E1014' : '#FFFFFF', fg: on ? '#F7F5F0' : '#0E1014',
+          bd: on ? '#0E1014' : 'rgba(14,16,20,.2)', onPick: () => this.setState({ studentFilter: key }) };
+      }),
+      studentCountLabel: (st.studentQuery.trim() || st.studentFilter !== 'all')
+        ? 'Showing ' + studentMatches.length + ' of ' + allStudents.length : allStudents.length + ' students',
+      noStudentMatch: !!d.students && allStudents.length > 0 && studentMatches.length === 0,
       reviews, noReviews: !st.loading.Feedback && reviews.length === 0,
       requests, noRequests: !st.loading.Requests && requests.length === 0,
 
@@ -2753,11 +2870,31 @@ class Component extends DCLogic {
       /* the shared reason prompt */
       reasonPromptOpen: !!p,
       reasonTitle: p ? p.title : '', reasonBlurb: p ? p.blurb : '',
-      reasonCta: p ? p.cta : '', reasonPlaceholder: p ? p.placeholder : '',
+      reasonCta: p ? (st.reasonBusy ? 'Working…' : p.cta) : '',
+      reasonPlaceholder: p ? ((p.presets || []).length ? 'Or type your own reason' : p.placeholder) : '',
+      reasonFieldLabel: p && (p.presets || []).length ? 'Reason (tap one above or type)' : 'Reason (written to the audit log)',
+      reasonBusy: !!st.reasonBusy,
+      reasonHasPresets: !!p && (p.presets || []).length > 0,
+      reasonPresets: p ? (p.presets || []).map(label => {
+        const on = st.reasonValue === label;
+        return { label, pressed: on ? 'true' : 'false',
+          bg: on ? '#0E4B34' : '#FFFFFF', fg: on ? '#FFFFFF' : '#0E1014', bd: on ? '#0E4B34' : 'rgba(14,16,20,.2)',
+          onPick: () => this.setState({ reasonValue: on ? '' : label }) };
+      }) : [],
+      reasonHasChoices: !!p && !!p.choices,
+      reasonChoices: p && p.choices ? p.choices : [],
+      reasonChoice: st.reasonChoice,
+      reasonChoiceLabel: p ? p.choiceLabel : '',
+      reasonChoicePlaceholder: p ? p.choicePlaceholder : '',
+      onReasonChoice: e => this.setState({ reasonChoice: e.target.value }),
       reasonValue: st.reasonValue,
       onReasonValue: e => this.setState({ reasonValue: e.target.value }),
+      onReasonKey: e => {
+        if (e.key === 'Escape') { e.preventDefault(); this.cancelReasonPrompt(); }
+        else if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); this.confirmReason(); }
+      },
       confirmReason: this.confirmReason,
-      cancelReasonPrompt: () => this.setState({ prompt: null, reasonValue: '' }),
+      cancelReasonPrompt: this.cancelReasonPrompt,
     };
   }
 }

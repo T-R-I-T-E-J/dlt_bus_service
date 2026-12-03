@@ -350,6 +350,33 @@ export async function updateBookingContact(
   });
 }
 
+/** Operations moves a confirmed booking to another departure (students ask;
+ *  only staff with booking.move can do it). The database does the whole move
+ *  in one transaction - see migration 028 move_booking(): same code, payment
+ *  and receipt; old seats freed; new seats booked; passes reissued with new QR
+ *  tokens. Refusals (fare differs, someone boarded, no seats, departed) come
+ *  back as readable VALIDATION / CONFLICT errors. */
+export async function moveBooking(bookingId: string, targetTripId: string, reason: string, actor: Actor) {
+  await requirePermission(actor.role, 'booking.move');
+  const why = needReason(reason, 'to move a booking');
+  return tx(async (c) => {
+    let r: any;
+    try {
+      ({ rows: [r] } = await c.query('SELECT * FROM move_booking($1,$2)', [bookingId, targetTripId]));
+    } catch (e) { mapSqlError(e); }
+    const { rows: [info] } = await c.query(
+      `SELECT b.code,
+              (SELECT departure_at FROM trips WHERE id=$2) AS "fromAt",
+              (SELECT departure_at FROM trips WHERE id=$3) AS "toAt"
+         FROM bookings b WHERE b.id=$1`, [bookingId, r.from_trip, r.to_trip]);
+    await audit(c, actor, 'booking.moved', 'booking', bookingId,
+      'trip ' + r.from_trip + ' (' + new Date(info.fromAt).toISOString() + ')',
+      'trip ' + r.to_trip + ' (' + new Date(info.toAt).toISOString() + ') seats ' + r.seats, why);
+    return { code: info.code, moved: r.moved, seats: r.seats, fromTripId: r.from_trip, toTripId: r.to_trip,
+      fromDepartureAt: info.fromAt, toDepartureAt: info.toAt };
+  });
+}
+
 /** Console copy promises "booking ID, boarding code, name, student ID or
  *  phone" — the name/student ID half needs booking_passengers, not just the
  *  booking row, since a booking's own columns carry neither. ownerName is
@@ -791,13 +818,13 @@ export async function bookingDetail(id: string, actor: Actor) {
   await requirePermission(actor.role, 'booking.read');
   const { rows: [b] } = await query(
     `SELECT b.id, b.code, b.boarding_code AS "boardingCode", b.status,
-            b.kind AS "bookingType", b.total_amount AS "totalAmount",
+            b.kind AS "bookingType", b.total_amount AS "totalAmount", b.unit_price AS "unitPrice",
             b.contact_phone AS "contactPhone", b.created_at AS "createdAt",
             CASE WHEN u.id IS NULL THEN NULL ELSE
               json_build_object('id', u.id, 'name', u.name, 'studentId', sp.student_id)
             END AS owner,
             json_build_object(
-              'departureAt', t.departure_at, 'status', t.status,
+              'id', t.id, 'departureAt', t.departure_at, 'status', t.status,
               'vehicle', CASE WHEN v.id IS NULL THEN NULL ELSE
                 json_build_object('name', v.name, 'registration', v.registration) END) AS trip,
             m.received, m.returned, m.refundable,
