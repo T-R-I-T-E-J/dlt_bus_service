@@ -168,3 +168,36 @@ test('students: instant search across name, email, student ID and phone, with fi
   p.state.studentQuery = 'nobody';
   assert.equal(p.renderVals().noStudentMatch, true);
 });
+
+test('dashboard: live trips and money collected show even on a day with no departure', () => {
+  const p = admin({});
+  p.state.section = 'Dashboard';
+  const now = Date.now();
+  p.state.data.dashboard = {
+    tripsToday: 0, passengers: 0, boarded: 0, alerts: [], activity: [],
+    collectedToday: 1600, bookingsToday: 5, refundedToday: 0,
+    liveTotals: {trips: 2, sold: 23, sellable: 79, revenue: 7360},
+    liveTrips: [
+      {id: 'T1', departureAt: new Date(now + 26 * H).toISOString(), status: 'OPEN', vehicle: 'DLT-01', capacity: 40, sellable: 39,
+        seatsBooked: 18, seatsLeft: 21, passengers: 18, boarded: 0, waiting: 0, revenue: 5760},
+      {id: 'T2', departureAt: new Date(now + 50 * H).toISOString(), status: 'OPEN', vehicle: 'DLT-02', capacity: 40, sellable: 40,
+        seatsBooked: 5, seatsLeft: 35, passengers: 5, boarded: 0, waiting: 2, revenue: 1600},
+    ],
+  };
+  const v = p.renderVals();
+  const card = l => v.metrics.find(m => m.label === l);
+  assert.equal(card('Live trips').value, '2');
+  assert.equal(card('Seats sold').value, '23/79');
+  assert.match(card('Seats sold').sub, /29% full · 56 left/);
+  assert.equal(card('Collected today').value, '₹1,600');
+  assert.match(card('Collected today').sub, /5 bookings today/);
+  assert.equal(card('Boarding').sub, 'no departure today');
+  assert.equal(v.liveTrips.length, 2);
+  assert.equal(v.liveTrips[0].pct, 46);
+  assert.match(v.liveTrips[0].sold, /18 of 39 sold · 21 left/);
+  assert.match(v.liveTrips[1].sold, /2 waiting/);
+  assert.equal(v.noLiveTrips, false);
+  v.liveTrips[1].onOpen();
+  assert.equal(p.state.section, 'Boarding');
+  assert.equal(p.state.boardTripId, 'T2', 'Passengers opens that trip’s list');
+});

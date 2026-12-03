@@ -1085,4 +1085,25 @@ describe('admin console migration · dashboard summary', () => {
     assert.ok(Array.isArray(out.alerts));
     assert.ok(Array.isArray(out.activity));
   });
+
+  test('a day with no departure still shows live trips filling up and money collected today', async () => {
+    const later = await createOpenTrip("now() + interval '3 days'");
+    await confirmedBookingOn(later, ['4A', '4B'], 'DLT-94101');
+    await q(`UPDATE trip_seats SET status='BLOCKED', block_reason='driver seat test' WHERE trip_id=$1 AND seat_number='11D'`, [later]);
+    const draft = (await q(`INSERT INTO trips (route_id,vehicle_id,departure_at,price,status)
+      VALUES ($1,$2, now() + interval '4 days', 259,'DRAFT') RETURNING id`, [ROUTE, VEHICLE])).rows[0].id;
+
+    const out = await admin.dashboardSummary(ops());
+    assert.equal(out.tripsToday, 0, 'nothing departs in the today window');
+    const t = out.liveTrips.find((x: any) => x.id === later);
+    assert.ok(t, 'an open trip days ahead is a live trip');
+    assert.equal(t.seatsBooked, 2);
+    assert.equal(t.sellable, t.capacity - 1, 'blocked seats are not for sale');
+    assert.equal(t.seatsLeft, t.sellable - 2);
+    assert.equal(t.revenue, 518);
+    assert.ok(!out.liveTrips.some((x: any) => x.id === draft), 'drafts are not live');
+    assert.ok(out.liveTotals.sold >= 2 && out.liveTotals.revenue >= 518);
+    assert.ok(out.collectedToday >= 518, 'today\'s successful payments are counted');
+    assert.ok(out.bookingsToday >= 1);
+  });
 });
