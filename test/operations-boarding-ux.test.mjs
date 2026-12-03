@@ -312,3 +312,15 @@ test('audit shows blocked seat and reason, supports searching seat numbers, and 
   await p.renderVals().confirmReason();
   assert.deepEqual(released,['T1','2A','Reservation cancelled','123']);
 });
+
+
+test('switching trips clears the previous seat map and selected blocked seat before loading', () => {
+  const p = blockedSeatPage();
+  p.state.blockedPick={tripId:'T1',seatNumber:'2A'};
+  p.state.data.allTrips.push({...p.state.data.allTrips[0],id:'T2'});
+  let requested;
+  p._loadSeatMap=id=>{requested=id;};
+  p.renderVals().tripRows[1].onSeats();
+  assert.equal(requested,'T2');assert.equal(p.state.blockedPick,null);assert.equal(p.state.data.seatMap,null);
+  assert.deepEqual(p.renderVals().adminSeats,[]);
+});
