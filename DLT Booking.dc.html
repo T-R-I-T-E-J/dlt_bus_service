@@ -944,7 +944,7 @@ class Component extends DCLogic {  state = {
        the webhook books them, so an empty basket is NOT an expiry there. The
        server decides that payment's outcome; expiring here wiped bookingId and
        rendered "confirmed" with no booking. */
-    if (this._paymentInFlight) return;
+    if (this._paymentInFlight || this._windowEnding) return;
     if (['seats', 'passengers', 'review', 'failed'].indexOf(st.step) < 0) return;
     /* The basket comes from the seat-map response (state.data.held), which the
        server computes. This no longer recomputes anything. */
@@ -955,12 +955,13 @@ class Component extends DCLogic {  state = {
        entered so they can be reapplied to the next seats the student picks */
     this._orphanPax = (this._lastHeld || Object.keys(st.pax))
       .map(sn => st.pax[sn]).filter(p => p && (p.name || p.studentId || p.phone));
+    /* Checkout was opened for this booking, so what ran out is the 15-minute
+       payment window, not the 10-minute hold - and a payment may have landed.
+       Ask the server before saying anything about money. */
+    if (st.sessionEndsAt && st.paymentId) return this._paymentWindowEnded(st.paymentId);
     this.setState({ step: 'expired', expiredReason: null, bookingId: null, paymentId: null, sessionEndsAt: null });
   }
 
-  /* The 15-minute payment window ended while Checkout was open. The browser
-     decides nothing about money: ask the server once whether a payment landed in
-     the last moments, and only then show the "window ended" screen. */
   /* Deadline from the server's payment session, in this device's clock (the
      server's own time corrects a wrong device clock). Null when absent. */
   _sessionEnds(intent) {
@@ -968,7 +969,12 @@ class Component extends DCLogic {  state = {
     const skew = intent.serverNow ? Date.parse(intent.serverNow) - Date.now() : 0;
     return Date.parse(intent.sessionExpiresAt) - skew;
   }
+  /* The 15-minute payment window ended (with Checkout open, or after it was
+     closed). The browser decides nothing about money: ask the server once
+     whether a payment landed, and only then show the "window ended" screen. */
   _paymentWindowEnded = async (paymentId) => {
+    if (this._windowEnding) return;
+    this._windowEnding = true;
     this.setState({ busy: false, sessionEndsAt: null });
     try {
       const s = paymentId ? await DLT.payments.reconcile(paymentId) : null;
@@ -979,6 +985,8 @@ class Component extends DCLogic {  state = {
         return;
       }
     } catch (e) { /* a failed look-up is not a failed payment: fall through */ }
+    finally { this._windowEnding = false; }
+    if (this.state.step === 'done' || this.state.step === 'processing' || this.state.step === 'discrepancy') return;
     this.setState({ step: 'expired', expiredReason: 'payment-window', bookingId: null, paymentId: null });
   };
 
@@ -1317,7 +1325,11 @@ class Component extends DCLogic {  state = {
       if (!sameDeparture()) { await this._discardBooking(bookingId, selectedScope); return; }
       this.setState({ bookingId: bookingId, paymentId: intent.paymentId,
         orderId: intent.providerOrderId, step: 'checkout', reprice: null,
+        notice: null, error: null,
         sessionEndsAt: this._sessionEnds(intent), expiredReason: null });
+      /* Opening checkout extended the hold to the session deadline on the server;
+         re-read it so "Seats held" shows the server's value, not the old one. */
+      this._load({ quiet: true });
 
       /* Razorpay Checkout, opened against the SERVER-CREATED order. The browser
          decides nothing: not the amount, not success, not confirmation. */
@@ -1345,10 +1357,14 @@ class Component extends DCLogic {  state = {
       } catch (e) {
         this.setState({ busy: false });
         if (e.code === 'CHECKOUT_EXPIRED') return this._paymentWindowEnded(intent.paymentId);
-        if (e.code === 'CHECKOUT_DISMISSED')
-          return this.setState({ step: 'review', notice: e.message });
-        if (e.code === 'PAYMENT_FAILED')
-          return this.setState({ step: 'failed', lastOutcome: 'declined', error: e.message });
+        if (e.code === 'CHECKOUT_DISMISSED') {
+          this.setState({ step: 'review', notice: e.message });
+          return this._load({ quiet: true });
+        }
+        if (e.code === 'PAYMENT_FAILED') {
+          this.setState({ step: 'failed', lastOutcome: 'declined', error: e.message });
+          return this._load({ quiet: true });
+        }
         if (e.code === 'CHECKOUT_UNAVAILABLE')
           return this.setState({ step: 'review', error: e.message });
         this.fail(e);
@@ -1481,7 +1497,7 @@ class Component extends DCLogic {  state = {
           ? Date.parse(booking.payment.sessionExpiresAt) : null);
     const sessionLeft = sessionEnds ? Math.max(0, sessionEnds - Date.now()) : 0;
     const sessionShown = !!sessionEnds
-      && ['checkout', 'verifying', 'pending', 'failed'].indexOf(step) >= 0;
+      && ['review', 'checkout', 'verifying', 'pending', 'failed'].indexOf(step) >= 0;
     const sessionLow = sessionLeft > 0 && sessionLeft < 120000;
     const sessionPct = Math.max(0, Math.min(100, sessionLeft / SESSION_MS * 100));
 

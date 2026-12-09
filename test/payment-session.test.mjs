@@ -188,6 +188,39 @@ test('the server refusing a new payment after the deadline shows the same screen
   assert.equal(page.state.expiredReason, 'payment-window');
 });
 
+test('after closing Checkout, the review screen keeps the payment-window bar', () => {
+  const page = payingPage({ checkout: {} });
+  Object.assign(page.state, { ready: true, step: 'review', bookingId: 'b1', paymentId: 'p1',
+    sessionEndsAt: Date.now() + 10 * 60_000,
+    data: { ...page.state.data, trip: { id: 't1', price: 320, departureAt: '2026-12-11T07:30:00Z' } } });
+  const v = page.renderVals();
+  assert.equal(v.sessionActive, true);
+  assert.equal(v.sessionRunning, true);
+});
+
+test('window runs out on the review screen: server is asked, and the copy is the payment window, not the hold', async () => {
+  let asked = 0;
+  const page = payingPage({ payments: { reconcile: async () => { asked++; return { paymentStatus: 'PENDING', bookingStatus: 'ABANDONED' }; } }, checkout: {} });
+  Object.assign(page.state, { ready: true, step: 'review', bookingId: 'b1', paymentId: 'p1',
+    sessionEndsAt: Date.now() - 1000, pax: {} });
+  page.state.data.held = [];                 // the sweeper released the seats
+  page._expireCheck(); page._expireCheck();  // two presentation ticks in a row
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(asked, 1, 'asks the server once, however many ticks fire');
+  assert.equal(page.state.step, 'expired');
+  assert.equal(page.state.expiredReason, 'payment-window');
+});
+
+test('window runs out on the review screen but the payment landed: shows the booking', async () => {
+  const page = payingPage({ payments: { reconcile: async () => ({ paymentStatus: 'SUCCESS', bookingStatus: 'CONFIRMED' }) }, checkout: {} });
+  Object.assign(page.state, { ready: true, step: 'review', bookingId: 'b1', paymentId: 'p1',
+    sessionEndsAt: Date.now() - 1000, pax: {} });
+  page.state.data.held = [];
+  page._expireCheck();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(page.state.step, 'done');
+});
+
 test('a hold that lapses before payment still shows the 10-minute copy', () => {
   const page = payingPage({ checkout: {} });
   Object.assign(page.state, { ready: true, step: 'expired', expiredReason: null });
