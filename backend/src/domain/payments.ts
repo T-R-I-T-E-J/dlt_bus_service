@@ -23,16 +23,17 @@ import { query, tx } from '../db/index.ts';
 import { AppError } from './errors.ts';
 import { audit } from './audit.ts';
 import type { PaymentProvider, NormalizedEvent } from './payment-provider.ts';
-import { REPORTING_LEAD_MIN, MAX_SEATS_PER_BOOKING, HOLD_TTL_MIN, tripEndedSql, type Holder } from './seats.ts';
+import { REPORTING_LEAD_MIN, MAX_SEATS_PER_BOOKING, tripEndedSql, type Holder } from './seats.ts';
 import { bookingFor, paymentFor, requireOperator, type AnyActor, type Actor } from './authz.ts';
 import { createHash } from 'node:crypto';
 import { requireTripAction } from './trip-policy.ts';
 
 export const CANCELLATION_CUTOFF_HOURS = 24;
-/** The absolute life of a seat hold, measured from booking creation. Opening
- *  checkout renews the hold up to this ceiling and no further, so reopening it
- *  repeatedly cannot hold a seat indefinitely. */
-export const CHECKOUT_HOLD_CEILING_MIN = 30;
+/** A payment session lasts AT MOST this long from the moment checkout first
+ *  opens for a booking. Enforced in the database (migration 029): the deadline
+ *  is stored once, is write-once, and re-opening checkout cannot renew it. The
+ *  browser countdown and Razorpay's modal are presentation only. */
+export const PAYMENT_SESSION_MIN = 15;
 
 /** Reads the actor's role from the database when a caller did not supply it.
  *  The role is NEVER taken from a request body. */
@@ -141,6 +142,12 @@ export interface CheckoutSession {
    *  token. The client hands it straight to the checkout and interprets nothing. */
   checkoutHandle: string;
   amount: number;
+  /** Server-authoritative payment session (migration 029). ISO timestamps; the
+   *  client derives its countdown from these and never decides expiry itself. */
+  sessionExpiresAt: string;
+  holdExpiresAt: string;
+  sessionSeconds: number;
+  serverNow: string;
 }
 
 /** Creates OUR payment row, then the provider order for it. The amount is read
@@ -174,57 +181,67 @@ export async function createCheckout(
     if (b.hold_expires_at && new Date(b.hold_expires_at) <= new Date())
       throw new AppError('CONFLICT', 'Your seats went back on sale. Choose again.');
 
-    /* The hold started when the student picked the seat, and nothing extended
-     * it here — so they entered the provider's checkout with whatever was
-     * left, sometimes seconds. A UPI collect takes minutes to approve in the
-     * student's banking app, so the sweeper abandoned the booking WHILE they
-     * were paying; the capture then landed on a dead booking and was refunded
-     * automatically. Since an abandoned booking is deliberately never
-     * resurrected (019), STOPPING THE HOLD LAPSING is the whole remedy.
-     *
-     * Bounded on both sides:
-     *   GREATEST — never shortens a hold the student already has.
-     *   LEAST    — never pushes past created_at + CHECKOUT_HOLD_CEILING_MIN.
-     *
-     * The ceiling is what makes this safe to call repeatedly. Without it,
-     * POST /payments/create in a loop would renew the hold forever and let one
-     * student squat a seat indefinitely; with it, the total life of a hold is
-     * fixed at booking creation however many times checkout is reopened. The
-     * lapsed-hold guard above still runs first, so this can never revive a seat
-     * that has already gone back on sale.
-     *
-     * Booking and seats are written together: two clocks for one fact (D-4). */
-    await c.query(
-      `UPDATE bookings
-          SET hold_expires_at = GREATEST(
-                hold_expires_at,
-                LEAST(now()      + ($2 || ' minutes')::interval,
-                      created_at + ($3 || ' minutes')::interval)),
-              updated_at = now()
-        WHERE id = $1`,
-      [b.id, String(HOLD_TTL_MIN), String(CHECKOUT_HOLD_CEILING_MIN)]);
-    await c.query(
-      `UPDATE trip_seats
-          SET hold_expires_at = (SELECT hold_expires_at FROM bookings WHERE id = $1),
-              updated_at = now()
-        WHERE booking_id = $1 AND status = 'HELD'`, [b.id]);
+    /* PAYMENT SESSION (029). The payment window is exactly PAYMENT_SESSION_MIN
+     * minutes from the first moment checkout opens for this booking, and no
+     * longer. The deadline is booking-level (a retry after a failed attempt
+     * shares it), is stored once and is write-once in the database, so
+     * reopening checkout, retrying, or a repriced second intent can never renew
+     * it. Once it has passed no new payment attempt is accepted here, whatever
+     * the browser or Razorpay's modal still shows. */
+    const { rows: [sess] } = await c.query(
+      `SELECT (min(checkout_opened_at) IS NOT NULL
+               AND min(checkout_opened_at) + interval '15 minutes' <= now()) AS ended
+         FROM payments WHERE booking_id = $1`, [bookingId]);
+    if (sess.ended)
+      throw new AppError('CONFLICT',
+        'The 15-minute payment window has ended, so no new payment can be started. Choose your seats again.');
 
     /* An existing live intent is reused, so a double tap does not create two
      * provider orders for one booking. */
     const { rows: [live] } = await c.query(
       `SELECT * FROM payments WHERE booking_id = $1 AND status IN ('CREATED','PENDING')
-        ORDER BY created_at DESC LIMIT 1`, [bookingId]);
-    if (live && live.amount === b.total_amount) return { payment: live, booking: b };
+        ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [bookingId]);
+    let p = live && live.amount === b.total_amount ? live : null;
+    if (!p) {
+      const ins = await c.query(
+        `INSERT INTO payments (booking_id, amount, status, provider)
+         VALUES ($1,$2,'CREATED',$3) RETURNING *`, [bookingId, b.total_amount, provider.name]);
+      p = ins.rows[0];
+    }
 
-    const { rows: [p] } = await c.query(
-      `INSERT INTO payments (booking_id, amount, status, provider)
-       VALUES ($1,$2,'CREATED',$3) RETURNING *`, [bookingId, b.total_amount, provider.name]);
-    return { payment: p, booking: b };
+    /* Open the session on first use only; later calls change nothing. */
+    await c.query(
+      `UPDATE payments SET checkout_opened_at = s.opened,
+              checkout_expires_at = s.opened + interval '15 minutes'
+         FROM (SELECT COALESCE(min(checkout_opened_at), now()) AS opened
+                 FROM payments WHERE booking_id = $1) s
+        WHERE payments.id = $2 AND payments.checkout_opened_at IS NULL`, [bookingId, p.id]);
+
+    /* The seats stay held for the whole session: the booking hold is raised to
+     * the session deadline (never lowered, never beyond it), and the seats take
+     * the same value in the same transaction (D-4: two clocks for one fact). The
+     * sweeper also refuses to abandon a booking with an open session. The 15
+     * minutes is the only limit; there is no separate ceiling. */
+    await c.query(
+      `UPDATE bookings
+          SET hold_expires_at = GREATEST(hold_expires_at,
+                (SELECT checkout_expires_at FROM payments WHERE id = $2)),
+              updated_at = now()
+        WHERE id = $1`, [b.id, p.id]);
+    await c.query(
+      `UPDATE trip_seats
+          SET hold_expires_at = (SELECT hold_expires_at FROM bookings WHERE id = $1),
+              updated_at = now()
+        WHERE booking_id = $1 AND status = 'HELD'`, [b.id]);
+    const { rows: [fresh] } = await c.query('SELECT * FROM payments WHERE id = $1', [p.id]);
+    return { payment: fresh, booking: b };
   });
+
+  const session = await sessionOf(payment.id);
 
   if (payment.provider_order_id)
     return { paymentId: payment.id, providerOrderId: payment.provider_order_id,
-      checkoutHandle: payment.provider_order_id, amount: payment.amount };
+      checkoutHandle: payment.provider_order_id, amount: payment.amount, ...session };
 
   /* Outside the transaction: a network call must never hold a row lock. */
   const order = await provider.createOrder({
@@ -246,7 +263,23 @@ export async function createCheckout(
   /* checkoutHandle is what the browser checkout needs. It is not a credential,
    * but it is scoped to this one order. */
   return { paymentId: payment.id, providerOrderId: order.providerOrderId,
-    checkoutHandle: order.checkoutHandle, amount: payment.amount };
+    checkoutHandle: order.checkoutHandle, amount: payment.amount, ...session };
+}
+
+/** The server's view of one payment session: what the client countdown is built
+ *  from. serverNow lets the browser correct for a wrong device clock. */
+async function sessionOf(paymentId: string) {
+  const { rows: [r] } = await query(
+    `SELECT p.checkout_expires_at AS "sessionExpiresAt", b.hold_expires_at AS "holdExpiresAt",
+            clock_timestamp() AS "serverNow"
+       FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE p.id = $1`, [paymentId]);
+  const left = Math.floor((new Date(r.sessionExpiresAt).getTime() - new Date(r.serverNow).getTime()) / 1000);
+  return {
+    sessionExpiresAt: new Date(r.sessionExpiresAt).toISOString(),
+    holdExpiresAt: new Date(r.holdExpiresAt).toISOString(),
+    serverNow: new Date(r.serverNow).toISOString(),
+    sessionSeconds: Math.max(0, left),
+  };
 }
 
 /* ---------------------------------------------------------------- webhook
@@ -563,9 +596,18 @@ async function applyEvent(c: PoolClient, ev: any, provider: PaymentProvider) {
    * refunded on booking status alone — so a lapsed hold returned money for a
    * seat that was still sitting empty. Both are why this ran five times in two
    * hours in production. */
+  const { rows: [before] } = await c.query('SELECT status FROM bookings WHERE id = $1', [p.booking_id]);
   const { rows: [rawSettlement] } = await c.query(
     'SELECT * FROM settle_booking_v2($1,$2)', [p.booking_id, p.id]);
   const s = readSettlement(rawSettlement);
+
+  /* 029 · late-payment recovery. The booking had been abandoned, but every one
+   * of its own seats was still free, so settle_booking_v2 claimed them and
+   * confirmed it. Recorded distinctly so it is never mistaken for a normal sale. */
+  if (s.outcome === 'CONFIRMED' && before?.status === 'ABANDONED')
+    await audit(c, {}, 'booking.recovered_late_payment', 'booking', p.booking_id,
+      'ABANDONED', `CONFIRMED · ${s.seatsClaimed} seat(s) · ₹${p.amount}`,
+      'Payment captured after the booking expired; all original seats were still free');
 
   if (s.outcome === 'PARTIAL') {
     const lost = s.seatsLost;
@@ -1106,7 +1148,10 @@ const BOOKING_SQL = `
                    /* M-2: settlement time, from the payment record itself. Only a
                     * SUCCESS payment has been paid, so anything else is null
                     * rather than a misleading timestamp. */
-                   CASE WHEN p.status = 'SUCCESS' THEN p.updated_at END AS "paidAt"
+                   CASE WHEN p.status = 'SUCCESS' THEN p.updated_at END AS "paidAt",
+                   /* 029: the server-side payment session deadline, so a reload
+                    * or a second device shows the same countdown. */
+                   p.checkout_expires_at AS "sessionExpiresAt"
               FROM payments p WHERE p.booking_id = b.id
              ORDER BY CASE p.status WHEN 'SUCCESS' THEN 0 WHEN 'NOT_APPLICABLE' THEN 1 ELSE 2 END,
                       p.created_at DESC LIMIT 1) x) AS payment
