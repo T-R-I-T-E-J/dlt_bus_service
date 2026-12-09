@@ -430,6 +430,15 @@ const payments = {
    *  or, on 409, an ApiError whose body carries { repriced, oldTotal, newTotal }.
    *  The amount is the SERVER's; nothing here computes a fare. */
   createIntent: (bookingId) => POST('/payments/create', { bookingId }),
+  /** When the payment session ends, in THIS device's clock. The deadline is the
+   *  server's (checkout_expires_at, 15 minutes from checkout open, write-once);
+   *  serverNow corrects for a wrong device clock. Presentation only — the server
+   *  refuses new attempts after the deadline whatever this says. */
+  sessionEndsAt: (intent) => {
+    if (!intent || !intent.sessionExpiresAt) return null;
+    const skew = intent.serverNow ? Date.parse(intent.serverNow) - Date.now() : 0;
+    return Date.parse(intent.sessionExpiresAt) - skew;
+  },
 
   /** After Razorpay Checkout's handler fires. Returns a STATUS, never a booking
    *  — read the booking from bookings.get() if entitled. */
@@ -447,8 +456,10 @@ const payments = {
  *
  * There is deliberately no fake-success control anywhere in this file. */
 const checkout = {
-  async open({ bookingId, onStatus }) {
+  async open({ bookingId, onStatus, onSession }) {
     const intent = await payments.createIntent(bookingId);
+    const endsAt = payments.sessionEndsAt(intent);
+    if (onSession && endsAt) onSession({ endsAt, totalMs: 15 * 60 * 1000 });
 
     if (!window.Razorpay)
       throw new ApiError(0, 'CHECKOUT_UNAVAILABLE',
@@ -461,7 +472,11 @@ const checkout = {
         name: 'DLT',
         description: 'Woxsen → Miyapur Metro',
         theme: { color: '#0E4B34' },
+        /* Razorpay's own limit (seconds) is a second line of defence. The
+         * server deadline above is the one that is enforced. */
+        timeout: Math.max(1, Number(intent.sessionSeconds) || 900),
         handler: async (resp) => {
+          if (timer) clearTimeout(timer);
           try {
             if (onStatus) onStatus('VERIFYING');
             const status = await payments.handback({
@@ -473,12 +488,23 @@ const checkout = {
           } catch (e) { reject(e); }
         },
         modal: {
-          ondismiss: () => reject(new ApiError(0, 'CHECKOUT_DISMISSED',
-            'Payment was not completed. Your seats are still held.', null)),
+          ondismiss: () => {
+            if (timer) clearTimeout(timer);
+            if (endsAt && Date.now() >= endsAt)
+              return reject(new ApiError(0, 'CHECKOUT_EXPIRED',
+                'The 15-minute payment window has ended.', null));
+            reject(new ApiError(0, 'CHECKOUT_DISMISSED', 'Payment was not completed.', null));
+          },
         },
       });
+      /* Close the modal the moment the session ends. The expiry is raised BEFORE
+       * close() so the dismiss handler cannot report it as a plain dismissal. */
+      const timer = endsAt ? setTimeout(() => {
+        reject(new ApiError(0, 'CHECKOUT_EXPIRED', 'The 15-minute payment window has ended.', null));
+        try { rz.close(); } catch (_) { /* already closed */ }
+      }, Math.max(0, endsAt - Date.now())) : null;
       rz.on('payment.failed', (e) => reject(new ApiError(0, 'PAYMENT_FAILED',
-        (e && e.error && e.error.description) || 'That payment did not go through. Nothing was charged.', null)));
+        (e && e.error && e.error.description) || 'That payment attempt did not go through.', null)));
       rz.open();
     });
   },

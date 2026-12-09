@@ -403,7 +403,7 @@
       <div role="alert" style="margin:20px 0 0;border:1px solid rgba(184,115,10,.34);border-top:2px solid #B8730A;background:#FFFDF6;padding:20px 22px">
         <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">Fare updated for this departure</div>
         <h2 style="margin:12px 0 0;font-size:17px;font-weight:600;letter-spacing:-.01em">The total is now ₹{{ repriceAmount }}, not ₹{{ repriceWas }}</h2>
-        <p style="margin:9px 0 0;max-width:52ch;font-size:13px;line-height:1.6;color:#3D423C">The fare for this departure changed while your booking was open, so we revalidated it before taking any money. Nothing has been charged. Your seats are still held.</p>
+        <p style="margin:9px 0 0;max-width:52ch;font-size:13px;line-height:1.6;color:#3D423C">The fare for this departure changed while your booking was open, so we revalidated it before taking any money. Nothing has been charged. Your seats stay held while the timer on this page runs.</p>
         <div style="margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px">
           <button type="button" onClick="{{ acceptReprice }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Accept ₹{{ repriceAmount }} and continue</button>
           <button type="button" onClick="{{ editSeats }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Change seats instead</button>
@@ -461,9 +461,26 @@
       <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8E948B">Payment · order {{ orderId }}</span>
       <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#8E948B">Razorpay</span>
     </div>
+    <sc-if value="{{ sessionActive }}" hint-placeholder-val="{{ false }}">
+    <div role="timer" aria-live="off" aria-label="Payment window" style="padding:12px 18px;border-bottom:1px solid rgba(14,16,20,.12);background:{{ sessionBg }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:{{ sessionFg }}">Payment window</span>
+        <span style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:{{ sessionFg }}">{{ sessionClock }}</span>
+      </div>
+      <div style="margin-top:9px;height:5px;background:rgba(14,16,20,.12);border-radius:3px;overflow:hidden" aria-hidden="true">
+        <div style="height:100%;width:{{ sessionPct }}%;background:{{ sessionBar }};border-radius:3px;transition:width 1s linear"></div>
+      </div>
+      <sc-if value="{{ sessionRunning }}" hint-placeholder-val="{{ true }}">
+        <p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#4A4F49">Finish paying before the timer ends. After 15 minutes no new payment can be started.</p>
+      </sc-if>
+      <sc-if value="{{ sessionEnded }}" hint-placeholder-val="{{ false }}">
+        <p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#8A5A0E">The payment window has ended. We are confirming any payment already made — do not pay again.</p>
+      </sc-if>
+    </div>
+    </sc-if>
     <div style="padding:clamp(22px,4vw,36px)">
       <h1 id="pay-h" style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(23px,2.6vw,30px);letter-spacing:-.015em">Pay ₹{{ total }}</h1>
-      <p style="margin:10px 0 0;max-width:54ch;font-size:13.5px;line-height:1.65;color:#3D423C">The Razorpay payment window is opening. Your seats stay held while you pay. DLT confirms the booking only after Razorpay tells our server the payment settled — so if the window closes or the card is declined, nothing is charged and your seats are still yours.</p>
+      <p style="margin:10px 0 0;max-width:54ch;font-size:13.5px;line-height:1.65;color:#3D423C">The Razorpay payment window is opening. You have 15 minutes from when it opened to finish paying; your seats stay held until then. DLT confirms the booking only after Razorpay tells our server the payment settled — so if the window closes or the card is declined, nothing is charged and your seats are still yours.</p>
       <dl style="margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 20px;font-variant-numeric:tabular-nums">
         <div style="border-top:1px solid rgba(14,16,20,.14);padding-top:10px">
           <dt style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:#5F6560;margin-bottom:4px">Amount due</dt>
@@ -560,7 +577,12 @@
   <section aria-live="assertive" style="border:1px solid rgba(163,58,34,.32);border-top:2px solid #A33A22;background:#FFF9F7;padding:clamp(24px,4vw,40px)">
     <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A2F1C">{{ failedKicker }}</div>
     <h1 style="margin:14px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(23px,2.6vw,30px);letter-spacing:-.015em">{{ failedTitle }}</h1>
-    <p style="margin:11px 0 0;max-width:50ch;font-size:13.5px;line-height:1.65;color:#3D423C">Nothing was charged. Your seats {{ seatList }} are still held — {{ holdClock }} left on the hold, so you can try again straight away.</p>
+    <sc-if value="{{ sessionRunning }}" hint-placeholder-val="{{ true }}">
+    <p style="margin:11px 0 0;max-width:50ch;font-size:13.5px;line-height:1.65;color:#3D423C">That attempt did not complete. Your seats {{ seatList }} stay held for the rest of your payment window — {{ sessionClock }} left — so you can try again straight away. If your bank shows a debit, do not pay again: we match it automatically.</p>
+    </sc-if>
+    <sc-if value="{{ sessionEnded }}" hint-placeholder-val="{{ false }}">
+    <p style="margin:11px 0 0;max-width:50ch;font-size:13.5px;line-height:1.65;color:#3D423C">Your 15-minute payment window has ended, so a new payment can no longer be started for these seats. If your bank shows a debit, do not pay again — we match it automatically and confirm your seats if they are still free.</p>
+    </sc-if>
     <div style="margin:22px 0 0;display:flex;flex-wrap:wrap;gap:10px">
       <button type="button" onClick="{{ retryPay }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Try payment again</button>
       <button type="button" onClick="{{ editSeats }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Change seats</button>
@@ -571,9 +593,16 @@
   <!-- STEP · HOLD EXPIRED -->
   <sc-if value="{{ atExpired }}" hint-placeholder-val="{{ false }}">
   <section aria-live="assertive" style="border:1px solid rgba(14,16,20,.16);border-top:2px solid #B8730A;background:#FFFFFF;padding:clamp(24px,4vw,40px)">
+    <sc-if value="{{ expiredByHold }}" hint-placeholder-val="{{ true }}">
     <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">Hold expired</div>
     <h1 style="margin:14px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(23px,2.6vw,30px);letter-spacing:-.015em">Your seats went back on sale</h1>
-    <p style="margin:11px 0 0;max-width:48ch;font-size:13.5px;line-height:1.65;color:#3D423C">A hold lasts 10 minutes so seats don't sit locked while someone else is waiting. Nothing was charged, and the passenger details you entered are kept — pick your seats again and they'll be reapplied in order.</p>
+    <p style="margin:11px 0 0;max-width:48ch;font-size:13.5px;line-height:1.65;color:#3D423C">A hold lasts 10 minutes so seats don't sit locked while someone else is waiting. Nothing was charged, and the passenger details you entered are kept — pick your seats again whenever you're ready.</p>
+    </sc-if>
+    <sc-if value="{{ expiredByPayment }}" hint-placeholder-val="{{ false }}">
+    <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8A5A0E">Payment window ended</div>
+    <h1 style="margin:14px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(23px,2.6vw,30px);letter-spacing:-.015em">Your 15-minute payment window has ended</h1>
+    <p style="margin:11px 0 0;max-width:52ch;font-size:13.5px;line-height:1.65;color:#3D423C">No new payment can be started for these seats. Your passenger details are kept — pick your seats again to start over. If your bank already shows a debit for this booking, do not pay again: we match it automatically and confirm your seats if they are still free. Check My Trips in a few minutes.</p>
+    </sc-if>
     <button type="button" onClick="{{ editSeats }}" style="margin:22px 0 0;background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Choose seats again</button>
   </section>
   </sc-if>
@@ -641,6 +670,24 @@
     <div data-m="asidefull" role="status" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid rgba(14,16,20,.12);background:{{ holdBg }}">
       <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:{{ holdFg }}">Seats held</span>
       <span style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:{{ holdFg }}">{{ holdClock }}</span>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sessionActive }}" hint-placeholder-val="{{ false }}">
+    <div role="timer" aria-live="off" aria-label="Payment window" data-m="asidefull" style="padding:12px 18px;border-bottom:1px solid rgba(14,16,20,.12);background:{{ sessionBg }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:{{ sessionFg }}">Payment window</span>
+        <span style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:{{ sessionFg }}">{{ sessionClock }}</span>
+      </div>
+      <div style="margin-top:9px;height:5px;background:rgba(14,16,20,.12);border-radius:3px;overflow:hidden" aria-hidden="true">
+        <div style="height:100%;width:{{ sessionPct }}%;background:{{ sessionBar }};border-radius:3px;transition:width 1s linear"></div>
+      </div>
+      <sc-if value="{{ sessionRunning }}" hint-placeholder-val="{{ true }}">
+        <p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#4A4F49">Finish paying before the timer ends. After 15 minutes no new payment can be started.</p>
+      </sc-if>
+      <sc-if value="{{ sessionEnded }}" hint-placeholder-val="{{ false }}">
+        <p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#8A5A0E">The payment window has ended. We are confirming any payment already made — do not pay again.</p>
+      </sc-if>
     </div>
   </sc-if>
 
@@ -725,7 +772,7 @@ class Component extends DCLogic {  state = {
     ready: false, step: 'loading', tripId: null,
     pax: {}, open: 0, touched: false, contact: null,
     error: null, notice: null, busy: false, tick: 0, reprice: null,
-    bookingId: null, paymentId: null, orderId: null,
+    bookingId: null, paymentId: null, orderId: null, sessionEndsAt: null, expiredReason: null,
     notifyContact: null, notified: null,
     waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '', authStudentId: '',
     verifyCode: '', verifySent: null, resendUntil: 0,
@@ -882,7 +929,7 @@ class Component extends DCLogic {  state = {
         error: 'We could not reach DLT. Nothing has been charged - check your connection and try again.' });
     if (e.isAuth)
       return this.setState({ busy: false, authRequired: true,
-        error: 'Please sign in to continue. Your seats are still held.' });
+        error: 'Please sign in to continue. Your seats stay held only while the timer on this page is running.' });
     if (e.isRateLimited) {
       const mins = e.retryAfter ? Math.ceil(e.retryAfter / 60) : null;
       return this.setState({ busy: false,
@@ -908,8 +955,32 @@ class Component extends DCLogic {  state = {
        entered so they can be reapplied to the next seats the student picks */
     this._orphanPax = (this._lastHeld || Object.keys(st.pax))
       .map(sn => st.pax[sn]).filter(p => p && (p.name || p.studentId || p.phone));
-    this.setState({ step: 'expired', bookingId: null, paymentId: null });
+    this.setState({ step: 'expired', expiredReason: null, bookingId: null, paymentId: null, sessionEndsAt: null });
   }
+
+  /* The 15-minute payment window ended while Checkout was open. The browser
+     decides nothing about money: ask the server once whether a payment landed in
+     the last moments, and only then show the "window ended" screen. */
+  /* Deadline from the server's payment session, in this device's clock (the
+     server's own time corrects a wrong device clock). Null when absent. */
+  _sessionEnds(intent) {
+    if (!intent || !intent.sessionExpiresAt) return null;
+    const skew = intent.serverNow ? Date.parse(intent.serverNow) - Date.now() : 0;
+    return Date.parse(intent.sessionExpiresAt) - skew;
+  }
+  _paymentWindowEnded = async (paymentId) => {
+    this.setState({ busy: false, sessionEndsAt: null });
+    try {
+      const s = paymentId ? await DLT.payments.reconcile(paymentId) : null;
+      if (s && s.paymentStatus === 'SUCCESS') {
+        await this._load({ quiet: true });
+        this.setState({ step: s.bookingStatus === 'CONFIRMED' ? 'done'
+          : s.bookingStatus === 'PROCESSING' ? 'processing' : 'discrepancy' });
+        return;
+      }
+    } catch (e) { /* a failed look-up is not a failed payment: fall through */ }
+    this.setState({ step: 'expired', expiredReason: 'payment-window', bookingId: null, paymentId: null });
+  };
 
   /* Asks the SERVER whether the payment settled. Nothing here decides success:
      reconcile() returns a status triple, and only a verified provider webhook
@@ -1235,12 +1306,18 @@ class Component extends DCLogic {  state = {
             reprice: { amount: e.body.newTotal, previousAmount: e.body.oldTotal } });
           return;
         }
+        if (e.isConflict && /15-minute payment window/.test(e.message || '')) {
+          this.setState({ busy: false, step: 'expired', expiredReason: 'payment-window',
+            bookingId: null, paymentId: null, sessionEndsAt: null });
+          return;
+        }
         throw e;
       }
 
       if (!sameDeparture()) { await this._discardBooking(bookingId, selectedScope); return; }
       this.setState({ bookingId: bookingId, paymentId: intent.paymentId,
-        orderId: intent.providerOrderId, step: 'checkout', reprice: null });
+        orderId: intent.providerOrderId, step: 'checkout', reprice: null,
+        sessionEndsAt: this._sessionEnds(intent), expiredReason: null });
 
       /* Razorpay Checkout, opened against the SERVER-CREATED order. The browser
          decides nothing: not the amount, not success, not confirmation. */
@@ -1250,6 +1327,7 @@ class Component extends DCLogic {  state = {
         await DLT.checkout.open({
           bookingId: bookingId,
           onStatus: function () { self.setState({ step: 'verifying' }); },
+          onSession: function (x) { self.setState({ sessionEndsAt: x.endsAt }); },
         });
         this.setState({ busy: false, step: 'verifying' });
         /* Checkout returning is NOT proof of payment - only a verified webhook
@@ -1266,6 +1344,7 @@ class Component extends DCLogic {  state = {
         else this._poll();
       } catch (e) {
         this.setState({ busy: false });
+        if (e.code === 'CHECKOUT_EXPIRED') return this._paymentWindowEnded(intent.paymentId);
         if (e.code === 'CHECKOUT_DISMISSED')
           return this.setState({ step: 'review', notice: e.message });
         if (e.code === 'PAYMENT_FAILED')
@@ -1392,6 +1471,19 @@ class Component extends DCLogic {  state = {
     const holdLeft = held.length && held[0].holdExpiresAt
       ? Math.max(0, new Date(held[0].holdExpiresAt).getTime() - Date.now()) : 0;
     const lowHold = holdLeft > 0 && holdLeft < 120000;
+
+    /* PAYMENT SESSION TIMER. The deadline is the server's (15 minutes from the
+       moment checkout opened; write-once in the database). This only draws it. */
+    const SESSION_MS = 15 * 60 * 1000;
+    const sessionEnds = st.sessionEndsAt
+      || (booking && booking.payment && booking.payment.sessionExpiresAt
+          && ['CREATED', 'PENDING'].indexOf(booking.payment.status) >= 0
+          ? Date.parse(booking.payment.sessionExpiresAt) : null);
+    const sessionLeft = sessionEnds ? Math.max(0, sessionEnds - Date.now()) : 0;
+    const sessionShown = !!sessionEnds
+      && ['checkout', 'verifying', 'pending', 'failed'].indexOf(step) >= 0;
+    const sessionLow = sessionLeft > 0 && sessionLeft < 120000;
+    const sessionPct = Math.max(0, Math.min(100, sessionLeft / SESSION_MS * 100));
 
     /* --- trips --- */
     const trips = openTrips.map(t => ({
@@ -1528,10 +1620,11 @@ class Component extends DCLogic {  state = {
       primaryLabel = 'With our team'; primaryHint = 'Do not pay again.';
     } else if (step === 'failed') {
       primaryLabel = 'Retry payment'; primaryDisabled = false; onPrimary = this.retryPay;
-      primaryHint = 'Nothing was charged.';
+      primaryHint = 'Retry while your payment window is open.';
     } else if (step === 'expired') {
       primaryLabel = 'Choose passengers again'; primaryDisabled = false;
-      primaryHint = 'The 10-minute hold ran out.';
+      primaryHint = st.expiredReason === 'payment-window'
+        ? 'The 15-minute payment window ended.' : 'The 10-minute hold ran out.';
       onPrimary = () => this.setState({ step: 'seats', bookingId: null, paymentId: null, error: null });
     } else if (step === 'done') {
       primaryLabel = 'View boarding passes'; primaryDisabled = false;
@@ -1685,6 +1778,13 @@ class Component extends DCLogic {  state = {
       unitPrice, total,
       departureFare, summaryLineLabel, summaryLineAmount, summaryTotal, summaryGst, summaryTotalLabel, summaryTaxNote,
       holdActive: holdLeft > 0, holdClock: DLT.fmt.countdown(holdLeft),
+      sessionActive: sessionShown, sessionRunning: sessionShown && sessionLeft > 0,
+      sessionEnded: sessionShown && sessionLeft === 0,
+      sessionClock: DLT.fmt.countdown(sessionLeft), sessionPct: sessionPct.toFixed(1),
+      sessionFg: sessionLow ? '#8A5A0E' : '#0E4B34', sessionBg: sessionLow ? '#FFFDF6' : '#F4F7F3',
+      sessionBar: sessionLow ? '#B8730A' : '#0E4B34',
+      expiredByPayment: st.expiredReason === 'payment-window',
+      expiredByHold: st.expiredReason !== 'payment-window',
       holdBg: lowHold ? '#FFFDF6' : '#F4F7F3', holdFg: lowHold ? '#8A5A0E' : '#0E4B34',
 
       waitlistEntry: !!waitEntry,
