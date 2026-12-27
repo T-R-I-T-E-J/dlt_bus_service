@@ -52,8 +52,10 @@ test('booking: an account without a course must add it before paying, and keeps 
   let v = p.renderVals();
   assert.equal(v.needsCourse, true); assert.equal(v.primaryDisabled, true); assert.equal(v.primaryLabel, 'Finish your account to pay');
   await v.saveCourse();
-  assert.equal(sent, undefined); assert.equal(p.state.error, 'Choose your course');
+  assert.equal(sent, undefined); assert.equal(p.state.courseError, 'Choose your course');
   v.onCourse({ target: { value: 'BCA' } }); p.renderVals().onStudyYear({ target: { value: '3' } });
+  await p.saveCourse();
+  assert.equal(sent, undefined, 'nothing is sent while consent is owed'); assert.match(p.state.courseError, /privacy notice/);
   v = p.renderVals(); v.onConsent({ target: { checked: true } }); v.onAdult({ target: { checked: true } });
   await p.saveCourse();
   assert.deepEqual(sent, { name: 'Asha Rao', phone: '9876543210', emergencyContact: ec, course: 'BCA', studyYear: 3, consent: true, adult: true });

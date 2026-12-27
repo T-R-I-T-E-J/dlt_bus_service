@@ -80,7 +80,7 @@
     <sc-for list="{{ sections }}" as="s" hint-placeholder-count="7">
       <section id="{{ s.id }}" style="scroll-margin-top:24px;margin:38px 0 0">
         <div style="font-family:'Martian Mono',monospace;font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:#5F6560">{{ s.kicker }}</div>
-        <h2 style="margin:9px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(22px,2.4vw,29px);line-height:1.07;letter-spacing:-.018em">{{ s.title }}</h2>
+        <h2 tabindex="-1" style="margin:9px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(22px,2.4vw,29px);line-height:1.07;letter-spacing:-.018em">{{ s.title }}</h2>
         <div style="margin:16px 0 0;display:flex;flex-direction:column;gap:13px;max-width:74ch">
           <sc-for list="{{ s.paras }}" as="p" hint-placeholder-count="3">
             <p style="margin:0;font-size:13.5px;line-height:1.7;color:#3D423C">{{ p }}</p>
@@ -210,9 +210,19 @@ class Component extends DCLogic {
   /* The sections are drawn after the page loads, too late for the browser's own
      jump to #privacy, which the consent boxes link to. */
   componentDidMount() {
-    const go = () => { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); };
-    setTimeout(go, 50);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
+    if (!location.hash) return;
+    const go = () => {
+      const el = document.getElementById(location.hash.slice(1));
+      const h = el && el.querySelector('h2');
+      if (!h) return;
+      el.scrollIntoView();
+      h.focus({ preventScroll: true });
+    };
+    /* Once, after the fonts settle the layout, and never after the reader moves. */
+    let moved = false;
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(e => addEventListener(e, () => { moved = true; }, { once: true, passive: true }));
+    const settled = document.fonts ? document.fonts.ready : Promise.resolve();
+    Promise.race([settled, new Promise(r => setTimeout(r, 1500))]).then(() => setTimeout(() => { if (!moved) go(); }, 50));
   }
 
   renderVals() {

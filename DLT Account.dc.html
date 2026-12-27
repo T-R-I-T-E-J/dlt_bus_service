@@ -61,10 +61,10 @@
 <main style="padding:clamp(26px,5vh,54px) clamp(18px,4vw,44px) 80px">
 
 <sc-if value="{{ message }}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(14,75,52,.3);border-left:3px solid #0E4B34;background:#EEF3EE;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#25322B;animation:dltRise .25s ease">{{ message }}</div>
+  <div role="status" data-page-message tabindex="-1" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(14,75,52,.3);border-left:3px solid #0E4B34;background:#EEF3EE;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#25322B;animation:dltRise .25s ease">{{ message }}</div>
 </sc-if>
 <sc-if value="{{ error }}" hint-placeholder-val="{{ false }}">
-  <div role="alert" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(163,58,34,.32);border-left:3px solid #A33A22;background:#FFF9F7;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#8A2F1C;animation:dltRise .25s ease">{{ error }}</div>
+  <div role="alert" data-page-message tabindex="-1" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(163,58,34,.32);border-left:3px solid #A33A22;background:#FFF9F7;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#8A2F1C;animation:dltRise .25s ease">{{ error }}</div>
 </sc-if>
 
 <!-- SIGNED OUT: sign in / sign up / reset -->
@@ -124,11 +124,11 @@
         <div style="grid-column:1 / -1;max-width:64ch">
           <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
             <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice</a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
           </label>
           <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
             <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp</a> first.</span>
+            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
           </label>
         </div>
       </sc-if>
@@ -242,11 +242,11 @@
         <div style="grid-column:1 / -1;max-width:64ch">
           <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
             <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice</a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
           </label>
           <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
             <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp</a> first.</span>
+            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
           </label>
         </div>
       </div>
@@ -351,9 +351,14 @@ class Component extends DCLogic {
     this.setState({ busy: false, error: e.message ? e.message : String(e) });
   }
 
-  /* Messages sit at the top of the page; the buttons are far below them. */
+  /* Messages sit at the top of the page; the buttons are far below them. Focus
+     goes with the view, so keyboard and screen-reader users land there too. */
   _showMessage() {
-    setTimeout(() => { if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0); }, 80);
+    setTimeout(() => {
+      if (typeof document === 'undefined') return;
+      const el = document.querySelector('[data-page-message]');
+      if (el) { window.scrollTo(0, 0); el.focus({ preventScroll: true }); }
+    }, 80);
   }
 
   _loadProfile() {

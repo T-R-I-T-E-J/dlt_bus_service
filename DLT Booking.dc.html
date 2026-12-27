@@ -213,7 +213,7 @@
               <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Email address</span>
               <input type="email" value="{{ notifyContact }}" onChange="{{ onNotifyContact }}" placeholder="you@woxsen.edu.in" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
             </label>
-            <p style="margin:8px 0 0;font-size:12.5px;line-height:1.55;color:#4A4F49">By asking to be notified you agree to us emailing you about new departures. We keep the address for up to 12 months. <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="text-decoration:underline">Privacy notice</a></p>
+            <p style="margin:8px 0 0;font-size:12.5px;line-height:1.55;color:#4A4F49">By asking to be notified you agree to us emailing you about new departures. We keep the address for up to 12 months. <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="text-decoration:underline">Privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a></p>
           </div>
           <div style="margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
             <button type="button" onClick="{{ notify }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Get notified</button>
@@ -362,7 +362,7 @@
       </sc-for>
     </div>
 
-    <p style="margin:18px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">We use passenger details only for this booking, boarding and refunds. If you are booking for someone else, continue only if they have agreed to you sharing their details with us. <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">Privacy notice</a></p>
+    <p style="margin:18px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">We use passenger details only for this booking, boarding and refunds. If you are booking for someone else, continue only if they have agreed to you sharing their details with us. <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">Privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a></p>
 
     <div style="margin:22px 0 0;border-top:1px solid rgba(14,16,20,.16);padding-top:18px">
       <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Booking contact</div>
@@ -415,7 +415,7 @@
     </sc-if>
 
     <sc-if value="{{ needsCourse }}" hint-placeholder-val="{{ false }}">
-      <section aria-labelledby="course-h" style="margin:20px 0 0;border:1px solid rgba(14,16,20,.14);border-top:2px solid #B8730A;background:#FFFFFF;padding:20px 22px">
+      <section id="course-form" aria-labelledby="course-h" style="margin:20px 0 0;border:1px solid rgba(14,16,20,.14);border-top:2px solid #B8730A;background:#FFFFFF;padding:20px 22px">
         <h2 id="course-h" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Finish your account</h2>
         <p style="margin:8px 0 0;max-width:48ch;font-size:13px;line-height:1.6;color:#3D423C">We need your course, year and consent once. Your seats stay held.</p>
         <div data-mobile-form style="margin:16px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;max-width:560px">
@@ -437,15 +437,18 @@
             <div style="grid-column:1 / -1;max-width:64ch">
               <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
                 <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-                <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice</a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+                <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
               </label>
               <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
                 <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-                <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp</a> first.</span>
+                <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
               </label>
             </div>
           </sc-if>
         </div>
+        <sc-if value="{{ courseError }}" hint-placeholder-val="{{ false }}">
+          <p role="alert" style="margin:14px 0 0;font-size:13px;font-weight:600;line-height:1.55;color:#8A2F1C">{{ courseError }}</p>
+        </sc-if>
         <button type="button" onClick="{{ saveCourse }}" disabled="{{ busy }}" style="margin:16px 0 0;background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ courseCta }}</button>
       </section>
     </sc-if>
@@ -495,11 +498,11 @@
             <div style="grid-column:1 / -1;max-width:64ch">
               <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
                 <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-                <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice</a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+                <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
               </label>
               <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
                 <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
-                <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp</a> first.</span>
+                <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
               </label>
             </div>
           </sc-if>
@@ -839,7 +842,7 @@ class Component extends DCLogic {  state = {
     error: null, notice: null, busy: false, tick: 0, reprice: null,
     bookingId: null, paymentId: null, orderId: null, sessionEndsAt: null, expiredReason: null,
     notifyContact: null, notified: null,
-    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '', authStudentId: '', course: '', studyYear: '', consent: false, adult: false,
+    waitlist: null, authMode: 'signin', authName: '', authEmail: '', authPhone: '', authPassword: '', authStudentId: '', course: '', studyYear: '', consent: false, adult: false, courseError: null,
     verifyCode: '', verifySent: null, resendUntil: 0,
     lastOutcome: null,
     /* Server-state container, empty until _load() fills it. renderVals() reads
@@ -1309,10 +1312,20 @@ class Component extends DCLogic {  state = {
     if (this._courseInFlight) return;
     const st = this.state, me = DLT.auth.current();
     const course = st.course || me.course, year = st.course ? st.studyYear : st.studyYear || me.studyYear;
-    if (!course) return this.setState({ error: 'Choose your course' });
-    if (!year) return this.setState({ error: 'Choose your year of study' });
+    const owed = me.consentAt === null;
+    const missing = !course ? ['#booking-course', 'Choose your course']
+      : !year ? ['#booking-year', 'Choose your year of study']
+      : owed && !st.consent ? ['#course-form [name="consent"]', 'Please read and agree to the privacy notice']
+      : owed && !st.adult ? ['#course-form [name="adult"]', 'Please confirm you are 18 or older']
+      : null;
+    if (missing) {
+      this.setState({ courseError: missing[1] });
+      const field = typeof document === 'undefined' ? null : document.querySelector(missing[0]);
+      if (field) field.focus();
+      return;
+    }
     this._courseInFlight = true;
-    this.setState({ busy: true, error: null });
+    this.setState({ busy: true, error: null, courseError: null });
     try {
       await DLT.auth.updateProfile({ name: me.name, phone: me.phone, emergencyContact: me.emergencyContact || null,
         course, studyYear: Number(year), consent: st.consent, adult: st.adult });
@@ -1836,7 +1849,7 @@ class Component extends DCLogic {  state = {
       yearPlaceholder: course ? 'Choose your year' : 'Choose a course first',
       onCourse: e => this.setState({ course: e.target.value, studyYear: DLT.courses.keepYear(e.target.value, st.studyYear) }),
       onStudyYear: e => this.setState({ studyYear: e.target.value }),
-      saveCourse: this.saveCourse,
+      courseError: st.courseError, saveCourse: this.saveCourse,
       courseCta: st.busy ? 'Saving…' : 'Save and continue',
       verifyEmailAddress: me && me.email ? me.email : 'your email',
       verifyCode: st.verifyCode,
