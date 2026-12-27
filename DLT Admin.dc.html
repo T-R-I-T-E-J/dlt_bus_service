@@ -31,6 +31,9 @@
   :focus-visible { outline: 2px solid #0E4B34; outline-offset: 2px; }
   @keyframes dltRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes dltFlash { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  /* Two identical animations: alternating them replays the pop on every new scan. */
+  @keyframes dltScanA { 0% { transform: scale(.94); filter: brightness(1.9); } 100% { transform: none; filter: none; } }
+  @keyframes dltScanB { 0% { transform: scale(.94); filter: brightness(1.9); } 100% { transform: none; filter: none; } }
   @keyframes dltSheet { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
   @keyframes dltFade { from { opacity: 0; } to { opacity: 1; } }
   /* The reason panel: a bottom sheet on phones, a centred dialog on wider screens. */
@@ -821,11 +824,20 @@
           <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5FAE86">Scanner</span>
           <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#A9AFA6">{{ cameraLabel }}</span>
         </div>
-        <div aria-live="assertive" style="margin:16px 0 0;border:1px solid rgba(247,245,240,.18);background:{{ scanBg }};color:{{ scanFg }};padding:22px 18px;text-align:center;animation:dltFlash .22s ease">
-          <div style="font-stretch:125%;font-weight:700;font-size:clamp(24px,3vw,34px);line-height:1;letter-spacing:-.02em">{{ scanResult }}</div>
-          <div style="margin-top:10px;font-size:13px;line-height:1.5">{{ scanDetail }}</div>
-          <sc-if value="{{ scanMeta }}" hint-placeholder-val="{{ false }}">
-            <div style="margin-top:10px;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.8">{{ scanMeta }}</div>
+        <div data-scan-result aria-live="assertive" aria-atomic="true" style="margin:16px 0 0;box-sizing:border-box;min-height:208px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid {{ scanBd }};border-radius:8px;background:{{ scanBg }};color:{{ scanFg }};padding:18px;text-align:center;overflow-wrap:anywhere;animation:{{ scanAnim }}">
+          <sc-if value="{{ scanStamp }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-bottom:12px;font-size:13px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums">{{ scanStamp }}</div>
+          </sc-if>
+          <div style="display:flex;align-items:center;justify-content:center;gap:12px;font-stretch:125%;font-weight:700;font-size:clamp(24px,3vw,34px);line-height:1.05;letter-spacing:-.02em">
+            <sc-if value="{{ scanIcon }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="flex:none;width:44px;height:44px;border-radius:50%;background:{{ scanFg }};color:{{ scanBg }};display:inline-flex;align-items:center;justify-content:center;font-size:26px;line-height:1">{{ scanIcon }}</span></sc-if>
+            <span>{{ scanResult }}</span>
+          </div>
+          <sc-if value="{{ scanName }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:14px;font-size:22px;font-weight:700;line-height:1.2">{{ scanName }}</div>
+          </sc-if>
+          <div style="margin-top:8px;font-size:14px;line-height:1.5">{{ scanDetail }}</div>
+          <sc-if value="{{ scanNext }}" hint-placeholder-val="{{ false }}">
+            <button type="button" onClick="{{ clearScan }}" style="margin-top:14px;background:none;color:inherit;border:1px solid currentColor;border-radius:4px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Clear, next passenger</button>
           </sc-if>
         </div>
 
@@ -862,6 +874,18 @@
           </label>
           <button type="button" onClick="{{ scanManual }}" style="background:none;color:#F7F5F0;border:1px solid rgba(247,245,240,.3);padding:12px 14px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Validate this pass</button>
         </div>
+        <sc-if value="{{ hasScanLog }}" hint-placeholder-val="{{ false }}">
+          <div data-scan-log style="margin:18px 0 0;border-top:1px solid rgba(247,245,240,.18);padding-top:14px">
+            <div style="font-size:13px;font-weight:600">Last scans on this device</div>
+            <sc-for list="{{ scanLog }}" as="l" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid rgba(247,245,240,.1);font-size:13px;line-height:1.4">
+                <span style="color:#A9AFA6;font-variant-numeric:tabular-nums">{{ l.no }}</span>
+                <span style="overflow-wrap:anywhere"><strong style="font-weight:600;color:{{ l.fg }}">{{ l.icon }} {{ l.label }}</strong><span style="display:block">{{ l.who }}</span></span>
+                <span style="color:#A9AFA6;white-space:nowrap;font-variant-numeric:tabular-nums">{{ l.at }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
         <p style="margin:14px 0 0;font-size:11.5px;line-height:1.55;color:#A9AFA6">Every scan is validated against the booking, the payment, the trip, cancellation, refund and prior boarding before a result is shown. The device never decides.</p>
       </div>
 
@@ -1393,6 +1417,50 @@ function dashboardMetrics(dash) {
 const LIVE = ['OPEN', 'BOOKING_CLOSED', 'BOARDING'];
 /* Trips page filter: active trips first (soonest at the top); completed and
    cancelled ones stay out of the way until asked for. */
+/* ---- the scanner's answer: one look per outcome, colour never on its own ---- */
+const SAME_PASS_GAP_MS = 2000;
+const clock = ms => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+function scanView(scan, checking) {
+  const v = (label, detail, icon, bg, fg, bd, log) => ({ label, detail, icon, bg, fg, bd, log, name: '' });
+  if (checking) return v('Checking…', 'Hold on, this pass is being checked.', '', '#2A3037', '#F7F5F0', '#A9AFA6', '#F7F5F0');
+  if (!scan) return v('Ready for next pass', 'Point the camera at a pass, or type the code below.', '', '#171B20', '#F7F5F0', '#4A5058', '#F7F5F0');
+  if (scan.result === 'VALID') {
+    const p = scan.passenger;
+    const r = v('Boarded', p ? 'Seat ' + p.seatNumber + ' · ' + p.studentId + ' · ' + p.bookingCode : scan.detail, '✓', '#0B6B45', '#FFFFFF', '#7FE0B2', '#7FE0B2');
+    if (p) r.name = p.name;
+    return r;
+  }
+  if (scan.result === 'ALREADY BOARDED') return v('Already boarded', scan.detail + ' This pass was used before this scan.', '!', '#8A5A0E', '#FFFFFF', '#F2C879', '#F2C879');
+  if (scan.result === 'CHOOSE') return v('Choose passenger', scan.detail, '', '#2A3037', '#F7F5F0', '#DFA85C', '#DFA85C');
+  const label = { INVALID: 'Do not board', DENIED: 'Boarding denied', NO_SHOW: 'Marked no-show', 'NOT CHECKED': 'Not checked' }[scan.result] || scan.result;
+  return v(label, scan.detail, '✕', '#8A2A18', '#FFFFFF', '#FFB4A2', '#FFB4A2');
+}
+/* A short buzz and tone, so staff know without looking: one high note for
+   boarded, two low notes for anything else. Never allowed to break a scan. */
+let scanAudio = null;
+/* Phones only allow sound that a tap has started. */
+function scanUnlock() {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (Audio) { scanAudio = scanAudio || new Audio(); scanAudio.resume(); }
+  } catch (e) { /* optional */ }
+}
+function scanSignal(result) {
+  const good = result === 'VALID';
+  try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(good ? 120 : [160, 90, 160]); } catch (e) { /* optional */ }
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    scanAudio = scanAudio || new Audio();
+    if (scanAudio.state === 'suspended') scanAudio.resume();
+    (good ? [[880, 0]] : [[220, 0], [220, .22]]).forEach(([hz, wait]) => {
+      const o = scanAudio.createOscillator(), g = scanAudio.createGain(), t = scanAudio.currentTime + wait;
+      o.frequency.value = hz; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
+      o.connect(g); g.connect(scanAudio.destination); o.start(t); o.stop(t + .17);
+    });
+  } catch (e) { /* optional */ }
+}
+
 const ACTIVE_TRIP = ['DRAFT', 'OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DEPARTED'];
 const TRIP_FILTERS = [['active', 'Active'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']];
 const TRIP_FILTER_TEST = {
@@ -1444,7 +1512,7 @@ class Component extends DCLogic {
     },
     loading: {}, loadError: null,
     bkTab: 'Overview', bookingId: null, query: '', adminReason: '',
-    boardView: 'manifest', boardTripId: null, manualToken: '', manifestQuery: '', scan: null, choose: null,
+    boardView: 'manifest', boardTripId: null, manualToken: '', manifestQuery: '', scan: null, choose: null, scanChecking: false, scanLog: [],
     cameraOn: false, cameraSupported: false, cameraError: null, engine: null,
     payFilter: 'All', wlTripId: null, auditQuery: '',
     newTripOpen: false, ntDate: '', ntTime: '17:30', ntRoute: '', ntVehicle: '', ntPrice: 320,
@@ -1497,6 +1565,7 @@ class Component extends DCLogic {
     DLT.setUnauthenticatedHandler(null);
     this._stopLiveRefresh();
     this._stopCamera();
+    clearTimeout(this._scanReset);
     clearTimeout(this._searchDebounce);
   }
 
@@ -1861,7 +1930,12 @@ class Component extends DCLogic {
             value = found ? found.data : null;
           }
           if (run !== this._cameraRun) return;
-          if (!value) { this._lastCode = null; return; }
+          /* One blurred frame is not a new passenger. The same pass is read again
+             only after it has been out of view for a moment; a different pass is
+             read at once. */
+          const now = Date.now();
+          if (!value) { if (now - (this._lastSeenAt || 0) > SAME_PASS_GAP_MS) this._lastCode = null; return; }
+          this._lastSeenAt = now;
           if (value !== this._lastCode) {
             this._lastCode = value;
             await this._doScan(value);
@@ -1897,6 +1971,11 @@ class Component extends DCLogic {
     this._scanInFlight = true;
     const me = DLT.auth.current();
     const tripId = me ? this._tripIdFor(me, this.state) : null;
+    /* The previous passenger's result goes before this one is checked, so an
+       old answer can never be read as the answer for this pass. */
+    clearTimeout(this._scanReset);
+    this.setState({ scan: null, scanChecking: true });
+    let boarded = false;
     try {
       if (!tripId) throw new Error('Select the departure before scanning a ticket.');
       const res = await DLT.boarding.scan({ code, tripId, passengerId });
@@ -1906,10 +1985,29 @@ class Component extends DCLogic {
         this.setState({ scan: res, choose: res, manualToken: code });
         return;
       }
-      this.setState({ scan: res, choose: null, manualToken: '' });
-      await this._loadBoarding();
-    } catch (e) { this._lastCode = null; this.bad(e); }
-    finally { this._scanInFlight = false; }
+      this._showScan(res);
+      this.setState({ choose: null, manualToken: '' });
+      boarded = true;
+    } catch (e) {
+      /* Not checked is its own answer, shown where staff are looking. */
+      this._showScan({ result: 'NOT CHECKED', detail: ((e && e.message) || String(e)) + ' Take the pass away and scan it again.' });
+    } finally {
+      this._scanInFlight = false;
+      this.setState({ scanChecking: false });
+    }
+    /* Outside the scan itself: a slow or failed list refresh must not hold up
+       the next passenger or turn a good scan into an error. */
+    if (boarded) { try { await this._loadBoarding(); } catch (e) { this.bad(e); } }
+  }
+  _showScan(res) {
+    const no = this._scanNo = (this._scanNo || 0) + 1;
+    const scan = { ...res, no, at: Date.now() };
+    this.setState(st => ({ scan, scanLog: [scan, ...st.scanLog].slice(0, 5) }));
+    scanSignal(res.result);
+    clearTimeout(this._scanReset);
+    this._scanReset = setTimeout(() => {
+      if (this.state.scan && this.state.scan.no === no) this.setState({ scan: null });
+    }, res.result === 'VALID' ? 5000 : 12000);
   }
 
   renderVals() {
@@ -1986,10 +2084,7 @@ class Component extends DCLogic {
     const boardTrip = allTripsById(d.allTrips)[tripId] || null;
     const boardedCount = manifest.filter(p => p.boardingStatus === 'BOARDED').length;
     const scan = st.scan;
-    const tone = !scan ? ['rgba(247,245,240,.06)', '#F7F5F0']
-      : scan.result === 'VALID' ? ['#0E4B34', '#F7F5F0']
-      : scan.result === 'ALREADY BOARDED' ? ['#8A5A0E', '#FFF8EC']
-      : ['#8A2A18', '#FFF1ED'];
+    const sv = scanView(scan, st.scanChecking);
 
     /* ---------- bookings ---------- */
     const bookingList = d.bookingList || [];
@@ -2511,7 +2606,7 @@ class Component extends DCLogic {
             + (t.waiting ? ' · ' + t.waiting + ' waiting' : ''),
           revenue: DLT.fmt.money(t.revenue),
           openLabel: 'Passengers for ' + when,
-          onOpen: () => { this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: t.id, scan: null, choose: null }); this._go('Boarding'); },
+          onOpen: () => { this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: t.id, scan: null, choose: null, scanLog: [] }); this._go('Boarding'); },
         };
       }) : [],
       noLiveTrips: !st.loading.Dashboard && !!dash && (dash.liveTrips || []).length === 0,
@@ -2837,15 +2932,18 @@ class Component extends DCLogic {
       boardTripOptions: allTrips.filter(t => ['OPEN', 'BOOKING_CLOSED', 'BOARDING', 'DEPARTED'].indexOf(t.status) >= 0)
         .slice().sort((a, b) => new Date(a.departureAt) - new Date(b.departureAt))
         .map(t => ({ id: t.id, label: dayLabel(t.departureAt) + ' · ' + DLT.fmt.time(t.departureAt) + ' · ' + t.status.replace(/_/g, ' ').toLowerCase() })),
-      onBoardTrip: e => { this._stopCamera(); this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: e.target.value, scan: null, choose: null, manualToken: '', prompt: null, reasonValue: '' }, () => this._loadBoarding()); },
+      onBoardTrip: e => { this._stopCamera(); this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: e.target.value, scan: null, choose: null, scanLog: [], manualToken: '', prompt: null, reasonValue: '' }, () => this._loadBoarding()); },
       boardedCount, manifestCount: manifest.length,
       pendingCount: manifest.filter(x => x.boardingStatus === 'NOT_BOARDED').length,
-      scanResult: scan ? scan.result : 'Ready to scan',
-      scanDetail: scan ? scan.detail : 'Point the camera at a pass, or type the token below.',
-      scanMeta: scan && scan.passenger
-        ? scan.passenger.studentId + ' · ' + scan.passenger.bookingCode + ' · boarded ' + DLT.fmt.time(scan.passenger.boardedAt)
-        : '',
-      scanBg: tone[0], scanFg: tone[1],
+      scanResult: sv.label, scanDetail: sv.detail, scanName: sv.name, scanIcon: sv.icon,
+      scanStamp: scan && scan.no ? 'Scan ' + scan.no + ' · ' + clock(scan.at) : '',
+      scanBg: sv.bg, scanFg: sv.fg, scanBd: sv.bd,
+      scanAnim: scan && scan.no ? (scan.no % 2 ? 'dltScanA' : 'dltScanB') + ' .35s ease-out' : 'none',
+      scanNext: !!(scan && scan.no),
+      clearScan: () => { clearTimeout(this._scanReset); this.setState({ scan: null }); },
+      hasScanLog: st.scanLog.length > 0,
+      scanLog: st.scanLog.map(x => { const v = scanView(x, false);
+        return { no: '#' + x.no, icon: v.icon, label: v.label, who: v.name ? v.name + ' · seat ' + x.passenger.seatNumber : v.detail, at: clock(x.at), fg: v.log }; }),
       cameraSupported: st.cameraSupported,
       cameraOn: st.cameraOn,
       cameraError: st.cameraError,
@@ -2863,7 +2961,7 @@ class Component extends DCLogic {
       cameraCta: st.cameraOn ? 'Stop the camera' : 'Scan with the camera',
       toggleCamera: () => {
         if (st.cameraOn) { this._stopCamera(); this.setState({ cameraOn: false }); }
-        else this._startCamera();
+        else { scanUnlock(); this._startCamera(); }
       },
       videoRef: el => { this._video = el; this._attachVideo(el); },
       manualToken: st.manualToken,

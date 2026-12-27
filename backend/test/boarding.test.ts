@@ -260,7 +260,8 @@ describe('the validation chain, in its documented order', () => {
     await boarding.scan({ code: bk.passengers[0].token }, staffA());
     const out = await boarding.scan({ code: bk.passengers[0].token }, staffA());
     assert.equal(out.result, 'ALREADY BOARDED');
-    assert.match(out.detail, /boarded at \d\d:\d\d/);
+    assert.match(out.detail, /already boarded at .*(am|pm) IST\.$/i, 'the time is India time, not the database clock');
+    assert.ok(out.passenger?.name && out.passenger.boardedAt);
     assert.deepEqual((await eventsFor(bk.passengers[0].id)).map(e => e.result),
       ['VALID', 'ALREADY BOARDED'], 'both attempts are logged');
   });

@@ -217,6 +217,19 @@ export async function scan(
         const { rows: [pass] } = await c.query('SELECT trip_id FROM boarding_passes WHERE id=$1', [r.passId]);
         return { result: 'INVALID' as const, ...await wrongTripDetail(c, pass.trip_id, scopeTripId) };
       }
+      if (v.result === 'ALREADY BOARDED' && v.passenger_id) {
+        /* The database words this in its own clock (UTC). Staff compare it with
+         * their watch, so say when it happened in India time, with who. */
+        const { rows: [p] } = await c.query(
+          `SELECT bp.id, bp.name, bp.seat_number AS "seatNumber", bp.seat_type AS "seatType",
+                  bp.student_id AS "studentId", b.code AS "bookingCode",
+                  (SELECT max(e.occurred_at) FROM boarding_events e
+                    WHERE e.passenger_id = bp.id AND e.result = 'VALID') AS "boardedAt"
+             FROM booking_passengers bp JOIN bookings b ON b.id = bp.booking_id
+            WHERE bp.id = $1`, [v.passenger_id]);
+        return { result: 'ALREADY BOARDED' as const, passenger: p,
+          detail: `${p.name} · seat ${p.seatNumber} already boarded${p.boardedAt ? ' at ' + indiaDeparture(p.boardedAt) : ''}.` };
+      }
       return { result: v.result as ScanResult, detail: v.detail };
     }
 
