@@ -330,6 +330,8 @@ const fmt = {
     return Math.floor(total / 60) + ':' + pad(total % 60);
   },
   dateTime(v) { return v ? fmt.date(v) + ' ' + fmt.time(v) : '—'; },
+  /** 'Woxsen University' -> 'Woxsen', 'Miyapur Metro' -> 'Miyapur'. */
+  place(v) { return String(v || '').replace(/\s+(University|Metro.*)$/i, ''); },
   relativeDay(v) {
     const d = v && validDate(v);
     if (!d) return '—';
@@ -363,11 +365,15 @@ const roleLabel = (role) => ROLE_LABELS[role] || String(role || '');
  * A collapsed boolean here previously made every field read as invalid the
  * moment it was touched, regardless of the actual value, because v.name on a
  * boolean primitive is always undefined. */
+/* 25WU0101168: year of admission, WU, course code 0X0, the student's number. */
+const ROLL_NUMBER = /^2\dWU0\d0\d{4}$/;
+const cleanRoll = (v) => String(v || '').replace(/[\s-]/g, '').toUpperCase();
+
 function validatePassenger(p) {
   if (!p) return { name: false, studentId: false, phone: false };
   return {
     name: !!p.name && String(p.name).trim().length >= 3,
-    studentId: !!p.studentId && /^[A-Za-z0-9]{4,20}$/.test(String(p.studentId).trim()),
+    studentId: ROLL_NUMBER.test(cleanRoll(p.studentId)),
     phone: !p.phone || /^[6-9]\d{9}$/.test(String(p.phone).replace(/\s/g, '')),
   };
 }
@@ -590,6 +596,9 @@ const admin = {
   bookingDetail: (id) => GET(`/admin/bookings/${id}`).then((r) => r.booking),
   updateContact: (id, contactPhone, reason) =>
     PATCH(`/admin/bookings/${id}/contact`, { contactPhone, reason }),
+  /** Operations only: cancel some or all seats of a paid booking on request.
+   *  The server works out the refund. */
+  cancelSeats: (id, input) => POST(`/admin/bookings/${id}/cancel-seats`, input),
   /** Operations only: move a confirmed booking to another departure. */
   moveBooking: (id, tripId, reason) =>
     POST(`/admin/bookings/${id}/move`, { tripId, reason }),
@@ -665,9 +674,27 @@ const fare = {
  * a flag — they do not exist in this file, so there is nothing to expose.
  */
 
+/* DLT's WhatsApp Business number: the one its public chat link opens. The short
+ * wa.me/message link cannot carry text, so a pre-typed message needs the number. */
+const support = {
+  whatsappUrl: (text) => 'https://wa.me/919441583932' + (text ? '?text=' + encodeURIComponent(text) : ''),
+  /** The message a passenger sends to ask for a cancellation. Only what support
+   *  needs to find the booking; no phone, student ID or payment details. */
+  cancelMessage: (b, name) => {
+    const seats = (b.passengers || []).filter((p) => p.boardingStatus !== 'CANCELLED').map((p) => p.seatNumber);
+    return ['Hi DLT, I want to cancel my booking.', '',
+      'Booking ID: ' + b.code,
+      name ? 'Name: ' + name : null,
+      b.trip ? 'Trip: ' + (b.trip.origin && b.trip.destination ? fmt.place(b.trip.origin) + ' to ' + fmt.place(b.trip.destination) + ', ' : '')
+        + fmt.dateTime(b.trip.departureAt) : null,
+      seats.length ? 'Seats: ' + seats.join(', ') + (seats.length > 1 ? ' (all, unless I say otherwise below)' : '') : null,
+      'Reason: '].filter((l) => l !== null).join('\n');
+  },
+};
+
 export const DLT = {
   auth, trips, seats, bookings, payments, checkout, waitlist, boarding, polls, admin,
-  notifications, fmt, fare, seatType, roleLabel, can,
+  notifications, support, fmt, fare, seatType, roleLabel, can,
   subscribe, startPolling, stopPolling,
   boot, isReady, setUnauthenticatedHandler,
   ApiError,

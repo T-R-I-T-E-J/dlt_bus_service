@@ -76,7 +76,7 @@ async function paidBooking(user: string, seat: string, code: string) {
   const b = await pay.createBooking({
     tripId: TRIP, holder: { userId: user }, contactPhone: '9876543210',
     idempotencyKey: `k-${code}`,
-    passengers: [{ seatNumber: seat, name: 'Test Passenger', studentId: 'WU0001' }],
+    passengers: [{ seatNumber: seat, name: 'Test Passenger', studentId: '25WU0100001' }],
   });
   const { rows: [p] } = await q(
     `INSERT INTO payments (booking_id,amount,status,provider,provider_order_id,provider_payment_id)
@@ -287,7 +287,7 @@ describe('H-3 · audit log immutability', () => {
 describe('H-4 · idempotency', () => {
   const req = (seat: string) => ({
     tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
-    passengers: [{ seatNumber: seat, name: 'Test Passenger', studentId: 'WU0001' }],
+    passengers: [{ seatNumber: seat, name: 'Test Passenger', studentId: '25WU0100001' }],
   });
 
   test('same user + same key + same request → the same booking', async () => {
@@ -317,7 +317,7 @@ describe('H-4 · idempotency', () => {
     await assert.rejects(pay.createBooking({
       tripId: TRIP, holder: { userId: BOB }, contactPhone: '9003155218',
       idempotencyKey: 'shared-key',
-      passengers: [{ seatNumber: '8B', name: 'Bob B', studentId: 'WU0002' }],
+      passengers: [{ seatNumber: '8B', name: 'Bob B', studentId: '25WU0100002' }],
     } as any), /already used for a different request/);
     /* pre-fix, Bob received Alice's stored booking view */
     const { rows } = await q('SELECT id FROM bookings');
@@ -366,7 +366,7 @@ describe('M-1 · guest-hold seat ownership', () => {
     /* guest-B creates a booking on their own seat... */
     const bs = await pay.createBooking({
       tripId: TRIP, holder: { guestToken: 'guest-B' }, contactPhone: '9876543210',
-      idempotencyKey: 'gb', passengers: [{ seatNumber: '1B', name: 'Guest B', studentId: 'WU0002' }],
+      idempotencyKey: 'gb', passengers: [{ seatNumber: '1B', name: 'Guest B', studentId: '25WU0100002' }],
     });
     const { rows: [seatA] } = await q(
       `SELECT id FROM trip_seats WHERE trip_id=$1 AND seat_number='1A'`, [TRIP]);
@@ -384,7 +384,7 @@ describe('M-1 · guest-hold seat ownership', () => {
     await seats.holdSeat(TRIP, '1C', guest('guest-C'));
     const b = await pay.createBooking({
       tripId: TRIP, holder: { guestToken: 'guest-C' }, contactPhone: '9876543210',
-      idempotencyKey: 'gc', passengers: [{ seatNumber: '1C', name: 'Guest C', studentId: 'WU0003' }],
+      idempotencyKey: 'gc', passengers: [{ seatNumber: '1C', name: 'Guest C', studentId: '25WU0100003' }],
     });
     const { rows: [row] } = await q('SELECT guest_token, user_id FROM bookings WHERE id=$1', [b.id]);
     assert.equal(row.guest_token, 'guest-C');
@@ -395,7 +395,7 @@ describe('M-1 · guest-hold seat ownership', () => {
     await seats.holdSeat(TRIP, '1D', guest('guest-D'));
     const b = await pay.createBooking({
       tripId: TRIP, holder: { guestToken: 'guest-D' }, contactPhone: '9876543210',
-      idempotencyKey: 'gd', passengers: [{ seatNumber: '1D', name: 'Guest D', studentId: 'WU0004' }],
+      idempotencyKey: 'gd', passengers: [{ seatNumber: '1D', name: 'Guest D', studentId: '25WU0100004' }],
     });
     assert.equal((await authz.bookingFor(guest('guest-D'), b.id))._access, 'GUEST');
     await assert.rejects(authz.bookingFor(guest('guest-OTHER'), b.id), /Sign in required/);
@@ -405,7 +405,7 @@ describe('M-1 · guest-hold seat ownership', () => {
     await seats.holdSeat(TRIP, '6B', guest('guest-E'));
     const b = await pay.createBooking({
       tripId: TRIP, holder: { guestToken: 'guest-E' }, contactPhone: '9876543210',
-      idempotencyKey: 'ge', passengers: [{ seatNumber: '6B', name: 'Guest E', studentId: 'WU0005' }],
+      idempotencyKey: 'ge', passengers: [{ seatNumber: '6B', name: 'Guest E', studentId: '25WU0100005' }],
     });
     const { rows: [n] } = await q('SELECT adopt_guest_bookings($1,$2) AS n', ['guest-E', ALICE]);
     assert.equal(n.n, 1);
@@ -420,7 +420,7 @@ describe('M-1 · guest-hold seat ownership', () => {
     await seats.holdSeat(TRIP, '8C', guest('guest-F'));
     const gb = await pay.createBooking({
       tripId: TRIP, holder: { guestToken: 'guest-F' }, contactPhone: '9876543210',
-      idempotencyKey: 'gf', passengers: [{ seatNumber: '8C', name: 'Guest F', studentId: 'WU0006' }],
+      idempotencyKey: 'gf', passengers: [{ seatNumber: '8C', name: 'Guest F', studentId: '25WU0100006' }],
     });
     const { rows: [alices] } = await q(
       `SELECT id FROM trip_seats WHERE trip_id=$1 AND seat_number='7D'`, [TRIP]);
@@ -458,7 +458,7 @@ describe('L-1 · boarding actions may assert a trip', () => {
     await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP_B, '2A', BOB]);
     const b = await pay.createBooking({
       tripId: TRIP_B, holder: { userId: BOB }, contactPhone: '9003155218',
-      idempotencyKey: 'l1', passengers: [{ seatNumber: '2A', name: 'Bob B', studentId: 'WU0002' }],
+      idempotencyKey: 'l1', passengers: [{ seatNumber: '2A', name: 'Bob B', studentId: '25WU0100002' }],
     });
     const { rows: [p] } = await q('SELECT id FROM booking_passengers WHERE booking_id=$1', [b.id]);
     await assert.rejects(
@@ -514,7 +514,7 @@ describe('N-1 · role cannot be supplied by a caller', () => {
     await assert.rejects(pay.createManualBooking({
       tripId: TRIP, type: 'COMPLIMENTARY', contactPhone: '9876543210',
       reason: 'claiming to be super', actorId: OPS, actorRole: 'SUPER_ADMIN',
-      passengers: [{ seatNumber: '11B', name: 'Free Rider', studentId: 'WU0009' }],
+      passengers: [{ seatNumber: '11B', name: 'Free Rider', studentId: '25WU0100009' }],
     } as any), /cannot perform that action/);
   });
 
@@ -710,7 +710,7 @@ describe('M-1 · student boarding passes and the qr_token', () => {
     const b = await pay.createBooking({
       tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
       idempotencyKey: 'k-M1G',
-      passengers: [{ seatNumber: '6C', name: 'Unpaid Passenger', studentId: 'WU0007' }],
+      passengers: [{ seatNumber: '6C', name: 'Unpaid Passenger', studentId: '25WU0100007' }],
     });
     assert.deepEqual(await boarding.passesForBooking(b.id, alice()), []);
   });

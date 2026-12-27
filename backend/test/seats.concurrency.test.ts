@@ -205,7 +205,7 @@ describe('the booking cap is five seats (spec §12)', () => {
     const five = ['3A', '3B', '3C', '3D', '4A'];
     for (const s of five) await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, s, BOB]);
     const pax = (arr: string[]) => JSON.stringify(arr.map((s, i) => ({
-      seatNumber: s, name: `Passenger ${i + 1}`, studentId: `WU20000${i}`, phone: '9876543210' })));
+      seatNumber: s, name: `Passenger ${i + 1}`, studentId: `25WU020000${i}`, phone: '9876543210' })));
 
     const ok = await q(
       'SELECT * FROM create_booking_from_holds($1,$2::uuid,NULL,$3,$4::jsonb)',
@@ -614,7 +614,7 @@ describe('full coach contention',()=>{
   const winners=attempts.filter((p):p is {user:string;seat:string}=>p!==null);
   assert.equal(winners.length,44);assert.equal(new Set(winners.map(p=>p.seat)).size,44);
   await Promise.all(winners.map(async(p,i)=>{
-   const payload=[{seatNumber:p.seat,name:'Capacity Passenger',studentId:'CAP'+i,phone:'9876543210'}];
+   const payload=[{seatNumber:p.seat,name:'Capacity Passenger',studentId:'25WU010'+String(i).padStart(4,'0'),phone:'9876543210'}];
    const b=await createBooking({tripId:TRIP,holder:{userId:p.user},contactPhone:'9876543210',passengers:payload,idempotencyKey:'capacity-'+i});
    const payment=(await q("INSERT INTO payments(booking_id,amount,status,provider,provider_payment_id) VALUES($1,$2,'SUCCESS','RAZORPAY',$3) RETURNING id",[b.id,b.totalAmount,'pay_capacity_'+i])).rows[0];
    await q('SELECT * FROM settle_booking($1,$2)',[b.id,payment.id]);

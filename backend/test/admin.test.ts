@@ -54,7 +54,7 @@ async function seed() {
   OPS = await mk('ops@dlt.co.in', 'Ops', 'OPS_ADMIN');
   STAFF = await mk('door@dlt.co.in', 'Door', 'BOARDING_STAFF');
   STUDENT = await mk('aarav@woxsen.edu.in', 'Aarav', 'STUDENT');
-  await q(`INSERT INTO student_profiles (user_id, student_id) VALUES ($1,'WU204118')`, [STUDENT]);
+  await q(`INSERT INTO student_profiles (user_id, student_id) VALUES ($1,'25WU0104118')`, [STUDENT]);
 
   ROUTE = (await q(`INSERT INTO routes (code,origin,destination,duration_min)
     VALUES ('WX-MYP','Woxsen','Miyapur',75) RETURNING id`)).rows[0].id;
@@ -202,7 +202,7 @@ describe('negative authorization on every privileged operation', () => {
     await assert.rejects(
       admin.createManualBooking({ tripId: TRIP, type: 'COMPLIMENTARY', contactPhone: '9876543210',
         reason: 'trying it on', actorId: OPS,
-        passengers: [{ seatNumber: '4A', name: 'Free Rider', studentId: 'WU0001' }] }),
+        passengers: [{ seatNumber: '4A', name: 'Free Rider', studentId: '25WU0100001' }] }),
       /cannot perform that action|FORBIDDEN/);
   });
 
@@ -443,7 +443,7 @@ describe('trip management', () => {
        VALUES ('DLT-99999','WX9999',$1,$2,'CONFIRMED','ONLINE',259,259,'9876543210') RETURNING id`,
       [other, STUDENT]);
     await q(`INSERT INTO booking_passengers (booking_id,name,student_id,seat_number,seat_type)
-             VALUES ($1,'Other Trip Passenger','WU9','1A','WINDOW')`, [ob.id]);
+             VALUES ($1,'Other Trip Passenger','25WU0100009','1A','WINDOW')`, [ob.id]);
 
     const list = await admin.affectedPassengers(TRIP, sup());
     assert.ok(list.length >= 1);
@@ -534,22 +534,22 @@ describe('§14.3 booking contact editing (F-13)', () => {
 describe('§8.1 / §8.3 request approval (F-13)', () => {
   const mkRequest = async (kind: string, requested?: string) =>
     (await q(`INSERT INTO notification_requests (kind,user_id,requested_value,current_value,reason)
-              VALUES ($1,$2,$3,'WU204118','Registry corrected it') RETURNING id`,
+              VALUES ($1,$2,$3,'25WU0104118','Registry corrected it') RETURNING id`,
       [kind, STUDENT, requested ?? null])).rows[0].id;
 
   test('approving an ID change ACTUALLY CHANGES THE ID', async () => {
-    const id = await mkRequest('STUDENT_ID_CHANGE', 'WU209999');
+    const id = await mkRequest('STUDENT_ID_CHANGE', '25WU0109999');
     const out = await admin.decideRequest(id, 'approve', 'Verified against the registry', ops());
     assert.equal(out.kind, 'STUDENT_ID_CHANGE');
     const { rows: [p] } = await q('SELECT student_id FROM student_profiles WHERE user_id=$1', [STUDENT]);
-    assert.equal(p.student_id, 'WU209999', 'a decision that only set a status would be theatre');
+    assert.equal(p.student_id, '25WU0109999', 'a decision that only set a status would be theatre');
   });
 
   test('rejecting an ID change leaves the ID alone but records the decision', async () => {
-    const id = await mkRequest('STUDENT_ID_CHANGE', 'WU209999');
+    const id = await mkRequest('STUDENT_ID_CHANGE', '25WU0109999');
     await admin.decideRequest(id, 'reject', 'Registry does not confirm this', ops());
     const { rows: [p] } = await q('SELECT student_id FROM student_profiles WHERE user_id=$1', [STUDENT]);
-    assert.equal(p.student_id, 'WU204118');
+    assert.equal(p.student_id, '25WU0104118');
     const { rows: [r] } = await q('SELECT status, decision_reason FROM notification_requests WHERE id=$1', [id]);
     assert.equal(r.status, 'REJECTED');
     assert.match(r.decision_reason, /does not confirm/);
@@ -558,8 +558,8 @@ describe('§8.1 / §8.3 request approval (F-13)', () => {
   test('an ID change to one already in use is refused', async () => {
     const other = (await q(`INSERT INTO users (email,name,role) VALUES ('d@w.in','Diya','STUDENT')
       RETURNING id`)).rows[0].id;
-    await q(`INSERT INTO student_profiles (user_id,student_id) VALUES ($1,'WU209999')`, [other]);
-    const id = await mkRequest('STUDENT_ID_CHANGE', 'WU209999');
+    await q(`INSERT INTO student_profiles (user_id,student_id) VALUES ($1,'25WU0109999')`, [other]);
+    const id = await mkRequest('STUDENT_ID_CHANGE', '25WU0109999');
     await assert.rejects(admin.decideRequest(id, 'approve', 'Verified', ops()), /already in use/);
   });
 
@@ -973,7 +973,7 @@ describe('admin console migration · booking detail', () => {
   test('bookingDetail carries owner, trip/vehicle, passengers and payment — the search list does not', async () => {
     const b = await confirmedBooking(['2A'], 'DLT-97001');
     const out = await admin.bookingDetail(b.id, ops());
-    assert.equal(out.owner.studentId, 'WU204118');
+    assert.equal(out.owner.studentId, '25WU0104118');
     assert.equal(out.trip.vehicle.registration, 'TS07 AA 1111');
     assert.equal(out.passengers.length, 1);
     assert.equal(out.passengers[0].seatNumber, '2A');
@@ -1006,7 +1006,7 @@ describe('admin console migration · booking detail', () => {
 describe('admin console migration · students and the emergency-contact reveal', () => {
   test('listStudents finds the seeded student by name, email, student ID or phone', async () => {
     assert.equal((await admin.listStudents(ops(), 'Aarav')).length, 1);
-    assert.equal((await admin.listStudents(ops(), 'WU204118')).length, 1);
+    assert.equal((await admin.listStudents(ops(), '25WU0104118')).length, 1);
     assert.equal((await admin.listStudents(ops(), 'woxsen.edu.in')).length, 1);
     assert.equal((await admin.listStudents(ops(), 'nobody-matches-this')).length, 0);
   });

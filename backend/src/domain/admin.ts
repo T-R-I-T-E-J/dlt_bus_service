@@ -593,9 +593,16 @@ async function tripMoney(tripIds: string[]): Promise<Map<string, TripMoney>> {
 /** report_trip_summary / report_revenue rows with the shared rule applied. */
 async function withTripMoney(rows: any[]) {
   const money = await tripMoney(rows.map(r => r.trip_id));
+  /* The view counts every passenger row of a confirmed booking, including a
+     seat that was cancelled on its own. Only people still travelling count. */
+  const travelling = new Map((rows.length ? (await query(
+    `SELECT b.trip_id::text AS id, count(*)::int AS n
+       FROM booking_passengers bp JOIN bookings b ON b.id = bp.booking_id
+      WHERE b.trip_id = ANY($1::uuid[]) AND b.status = 'CONFIRMED' AND bp.boarding_status <> 'CANCELLED'
+      GROUP BY b.trip_id`, [rows.map(r => r.trip_id)])).rows : []).map((x: any) => [x.id, x.n as number]));
   return rows.map(r => {
     const m = money.get(r.trip_id) ?? NO_MONEY;
-    return { ...r, gross_rupees: m.received, refunded_rupees: m.returned,
+    return { ...r, ...('passengers' in r ? { passengers: travelling.get(String(r.trip_id)) ?? 0 } : {}), gross_rupees: m.received, refunded_rupees: m.returned,
       ...('net_rupees' in r ? { net_rupees: m.net } : {}), refund_pending_rupees: m.pending };
   });
 }
@@ -899,7 +906,11 @@ export async function bookingDetail(id: string, actor: Actor) {
             COALESCE(rf.rows, '[]'::json) AS refunds,
             COALESCE(pay.rows, '[]'::json) AS payments,
             pay.rows->0 AS payment,
-            COALESCE(pax.rows, '[]'::json) AS passengers
+            COALESCE(pax.rows, '[]'::json) AS passengers,
+            /* Seats this booking gave up that are still being kept off sale. */
+            COALESCE((SELECT json_agg(hs.seat_number ORDER BY hs.seat_row, hs.seat_number) FROM trip_seats hs
+                       WHERE hs.trip_id = b.trip_id AND hs.status = 'BLOCKED'
+                         AND hs.block_reason = 'Cancelled · ' || b.code), '[]'::json) AS "heldBackSeats"
        FROM bookings b
        JOIN trips t ON t.id = b.trip_id
        LEFT JOIN vehicles v ON v.id = t.vehicle_id

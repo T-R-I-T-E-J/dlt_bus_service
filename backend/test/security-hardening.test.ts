@@ -58,7 +58,7 @@ test('an unverified session can read its existing ticket but cannot acquire inve
   // A pre-existing paid ticket must remain readable after the new admission rule.
   await holdSeat(id, '1A', { userId: user });
   const booking = await createBooking({ tripId: id, holder: { userId: user }, contactPhone: input.phone,
-    passengers: [{ seatNumber: '1A', name: input.name, studentId: 'SEC12345' }], idempotencyKey: 'security-existing-pass' });
+    passengers: [{ seatNumber: '1A', name: input.name, studentId: '25WU0102345' }], idempotencyKey: 'security-existing-pass' });
   const payment = (await query("INSERT INTO payments(booking_id,amount,status,provider,provider_payment_id) VALUES($1,320,'SUCCESS','RAZORPAY','pay_security_fixture') RETURNING id", [booking.id])).rows[0].id;
   await query('SELECT * FROM settle_booking_v2($1,$2)', [booking.id, payment]);
   const passes = await request(`/bookings/${booking.id}/passes`, undefined, cookie);

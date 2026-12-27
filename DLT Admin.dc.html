@@ -48,16 +48,50 @@
     *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
   }
   [data-m="wide"] { overflow-x: auto; }
+  /* The menu is one screen tall: on a short window its list tightens, then
+     scrolls, so the account block always stays on the dark panel. */
+  [data-m="nav"] { scrollbar-width: thin; scrollbar-color: #4A4F49 transparent; }
+  [data-m="nav"] > button { flex: none; }
+  @media (min-width: 901px) and (max-height: 860px) {
+    [data-m="side"] { gap: 12px !important; padding-top: 16px !important; padding-bottom: 14px !important; }
+    [data-m="nav"] > button { min-height: 36px !important; padding-top: 7px !important; padding-bottom: 7px !important; }
+  }
   @media (max-width: 900px) {
     [data-m="shell"] { grid-template-columns: minmax(0,1fr) !important; align-content: start; }
     [data-m="side"] { position: static !important; height: auto !important; }
     [data-m="nav"] { flex-direction: row !important; flex-wrap: wrap !important; }
   }
   [data-ops-mobile], [data-ops-board-tabs] { display: none; }
+  main select { box-sizing: border-box; }
+  /* The door list shares its row with the scanner, so its buttons take their own line. */
+  [data-ops-manifest] { min-width: 0 !important; }
+  [data-ops-manifest] [data-ops-row] { grid-template-columns: minmax(0,1fr) auto minmax(96px,auto) !important; }
+  [data-ops-manifest] [data-ops-actions] { grid-column: 1 / -1; justify-content: flex-start !important; align-items: center; }
+  /* Beside the menu a tablet or small laptop has no room for the wide tables:
+     each row becomes a card instead of hiding its last columns off-screen. */
+  @media (max-width: 1180px) {
+    [data-ops-metrics] { grid-template-columns: repeat(6,minmax(0,1fr)) !important; }
+    [data-ops-metrics] > div { grid-column: span 2; }
+    [data-ops-metrics] > div:nth-child(n+4) { grid-column: span 3; }
+    [data-ops-table] { min-width: 0 !important; }
+    [data-trips-table] { display: block !important; }
+    [data-ops-table-head] { display: none !important; }
+    [data-ops-table]:not([data-ops-manifest]) [data-ops-row] { display: grid !important; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)) !important; gap: 12px 16px !important; padding: 16px !important; }
+    [data-ops-row] > * { min-width: 0; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere; }
+    [data-ops-table]:not([data-ops-manifest]) [data-ops-row] > :first-child { grid-column: 1 / -1; font-weight: 600; }
+    [data-ops-table][data-trips-table] [data-ops-row] { grid-template-columns: 92px 72px minmax(0,1fr) 56px 120px 120px !important; align-items: start !important; }
+    [data-ops-table][data-trips-table] [data-ops-row] > :first-child { grid-column: auto; }
+    [data-cell-label]::before { content: attr(data-cell-label); display: block; font: 400 12px/1.4 Archivo,system-ui,sans-serif; letter-spacing: normal; text-transform: none; color: #5F6560; margin-bottom: 4px; }
+    [data-ops-actions] { grid-column: 1 / -1; justify-content: flex-start !important; }
+    [data-ops-actions]::before { display: none; }
+  }
   [data-m="shell"] > main { min-width: 0; }
   @media (max-width: 900px) {
+    [data-ops-metrics] > div:nth-child(n) { grid-column: auto; }
+    [data-ops-table][data-trips-table] [data-ops-row] { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+    [data-ops-table][data-trips-table] [data-ops-row] > :first-child { grid-column: 1 / -1; }
     [data-m="side"] { position: sticky !important; top: 0; z-index: 40; padding: 14px 16px !important; gap: 12px !important; box-sizing: border-box; }
-    [data-m="nav"], [data-ops-desktop-account], [data-ops-spacer] { display: none !important; }
+    [data-m="nav"], [data-ops-desktop-account] { display: none !important; }
     [data-ops-mobile] { display: flex; gap: 10px; align-items: center; }
     [data-ops-board-tabs] { display: flex; gap: 8px; margin-top: 18px; }
     [data-ops-board-tabs] button { flex: 1; min-height: 48px; border-radius: 6px; border: 1px solid #BFC6BC; padding: 10px; font-weight: 600; }
@@ -108,7 +142,7 @@
 
 <div data-m="shell" style="min-height:100vh;display:grid;grid-template-columns:236px minmax(0,1fr);background:#EFEDE6" data-ops-layout>
 
-  <aside data-m="side" style="position:sticky;top:0;height:100vh;background:#0E1014;color:#F7F5F0;padding:20px 16px;display:flex;flex-direction:column;gap:20px">
+  <aside data-m="side" style="position:sticky;top:0;height:100vh;box-sizing:border-box;background:#0E1014;color:#F7F5F0;padding:20px 16px;display:flex;flex-direction:column;gap:20px">
     <a href="./DLT Homepage.dc.html" style="display:flex;align-items:baseline;gap:8px;color:#F7F5F0">
       <span style="font-stretch:125%;font-weight:700;font-size:18px;letter-spacing:.02em">DLT</span>
       <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#A9AFA6">Operations</span>
@@ -121,7 +155,7 @@
       <button type="button" onClick="{{ signOut }}">Sign out</button>
     </div>
     </sc-if>
-    <nav data-m="nav" aria-label="Admin sections" style="display:flex;flex-direction:column;gap:2px">
+    <nav data-m="nav" aria-label="Admin sections" style="display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto">
       <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
         <button type="button" onClick="{{ n.onPick }}" aria-current="{{ n.on }}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:{{ n.bg }};color:{{ n.fg }};border:0;padding:11px 12px;border-radius:2px;font-size:13.5px;font-weight:{{ n.weight }};cursor:pointer;min-height:44px">
           {{ n.label }}
@@ -129,8 +163,7 @@
         </button>
       </sc-for>
     </nav>
-    <span data-ops-spacer style="flex:1"></span>
-    <div data-ops-desktop-account style="border-top:1px solid rgba(247,245,240,.16);padding-top:14px">
+    <div data-ops-desktop-account style="flex:none;border-top:1px solid rgba(247,245,240,.16);padding-top:14px">
       <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#A9AFA6">Signed in as</div>
       <div style="margin-top:7px;font-size:13.5px;font-weight:600">{{ roleName }}</div>
       <div style="margin-top:3px;font-size:12px;color:#A9AFA6">{{ roleScope }}</div>
@@ -323,7 +356,7 @@
             </span>
             <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Seats">{{ t.seats }}</span>
             <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Revenue">{{ t.revenue }}<sc-if value="{{ t.refundPending }}" hint-placeholder-val="{{ false }}"><span style="display:block;margin-top:3px;font-size:12px;color:#8A5A0E">{{ t.refundPending }}</span></sc-if></span>
-            <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
+            <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;line-height:1.6;max-width:120px;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
             <span style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end" data-cell-label="Action" data-ops-actions>
               <button type="button" onClick="{{ t.onPrimary }}" style="border:1px solid {{ t.actBd }};background:{{ t.actBg }};color:{{ t.actFg }};padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">{{ t.act }}</button>
               <sc-if value="{{ t.canReopen }}" hint-placeholder-val="{{ false }}">
@@ -363,10 +396,10 @@
               <h3 style="margin:20px 0 8px;font-size:15px">Assign to a customer · {{ assignAmount }}</h3>
               <p style="font-size:13px;line-height:1.6">Collect the fare through your QR code, verify receipt, then assign this ticket. It will appear in the selected account’s My Trips.</p>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-                <label>Find customer<input type="search" value="{{ assignQuery }}" onChange="{{ onAssignQuery }}" placeholder="Name, email, phone or student ID" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Find customer<input type="search" value="{{ assignQuery }}" onChange="{{ onAssignQuery }}" placeholder="Name, email, phone or Roll Number" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
                 <label>Customer account<select value="{{ assignCustomer }}" onChange="{{ onAssignCustomer }}" style="display:block;width:100%;padding:11px;margin-top:5px"><option value="">Choose customer</option><sc-for list="{{ assignCustomers }}" as="c" hint-placeholder-count="2"><option value="{{ c.id }}">{{ c.label }}</option></sc-for></select></label>
                 <label>Passenger name<input type="text" value="{{ assignName }}" onChange="{{ onAssignName }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
-                <label>Student ID<input type="text" value="{{ assignSid }}" onChange="{{ onAssignSid }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
+                <label>Roll Number<input type="text" value="{{ assignSid }}" placeholder="25WU0101168" autocapitalize="characters" spellcheck="false" onChange="{{ onAssignSid }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
                 <label>Phone<input type="tel" value="{{ assignPhone }}" onChange="{{ onAssignPhone }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
                 <label>QR payment UTR / reference<input type="text" value="{{ assignRef }}" onChange="{{ onAssignRef }}" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
                 <label>Assignment reason<input type="text" value="{{ assignReason }}" onChange="{{ onAssignReason }}" placeholder="e.g. Reserved for a waiting customer" style="display:block;box-sizing:border-box;width:100%;padding:11px;margin-top:5px" /></label>
@@ -532,11 +565,11 @@
     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
       <div>
         <h1 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(23px,2.5vw,30px);letter-spacing:-.02em">Bookings</h1>
-        <p style="margin:9px 0 0;max-width:52ch;font-size:13px;line-height:1.6;color:#3D423C">Search by booking ID, boarding code, name, student ID or phone. Payment references are Super Admin only.</p>
+        <p style="margin:9px 0 0;max-width:52ch;font-size:13px;line-height:1.6;color:#3D423C">Search by booking ID, boarding code, name, Roll Number or phone. Payment references are Super Admin only.</p>
       </div>
       <label style="flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid rgba(14,16,20,.16);padding:10px 12px;min-height:44px;box-sizing:border-box">
         <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560">Search</span>
-        <input type="search" value="{{ query }}" onChange="{{ onQuery }}" placeholder="DLT-40219, WU204118, name…" style="border:0;background:none;font-size:13px;width:min(280px,50vw);outline:none" />
+        <input type="search" value="{{ query }}" onChange="{{ onQuery }}" placeholder="DLT-40219, 25WU0101168, name…" style="border:0;background:none;font-size:13px;width:min(280px,50vw);outline:none" />
       </label>
     </div>
 
@@ -548,7 +581,7 @@
 
     <sc-if value="{{ manualOpen }}" hint-placeholder-val="{{ false }}">
       <div style="margin:14px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.14);border-top:2px solid #0E4B34;padding:18px 20px;animation:dltRise .25s ease">
-        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#0E4B34">Manual booking · Super Admin · §40</div>
+        <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#0E4B34">Manual booking · Super Admin</div>
         <p style="margin:10px 0 0;max-width:66ch;font-size:12.5px;line-height:1.6;color:#3D423C">A booking made outside the online flow. A complimentary seat is worth ₹0 and can never produce a refund; a paid-externally seat records the fare against a manual provider and is never presented as a Cashfree payment.</p>
         <div style="margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 16px;max-width:900px" data-ops-layout>
           <label style="display:block">
@@ -571,8 +604,8 @@
             <input type="text" value="{{ mbName }}" onChange="{{ onMbName }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
           </label>
           <label style="display:block">
-            <span style="display:block;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
-            <input type="text" value="{{ mbSid }}" onChange="{{ onMbSid }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
+            <span style="display:block;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number</span>
+            <input type="text" value="{{ mbSid }}" placeholder="25WU0101168" autocapitalize="characters" spellcheck="false" onChange="{{ onMbSid }}" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
           </label>
           <label style="display:block">
             <span style="display:block;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Phone</span>
@@ -626,6 +659,17 @@
               </div>
             </sc-for>
           </dl>
+          <sc-if value="{{ hasHeldBack }}" hint-placeholder-val="{{ false }}">
+            <div data-held-back style="margin:22px 0 0;padding:16px 18px;background:#FFFDF6;border:1px solid rgba(184,115,10,.34);border-left:3px solid #8A5A0E">
+              <div style="font-size:14px;font-weight:600">Cancelled seats not on sale</div>
+              <p style="margin:6px 0 0;font-size:12.5px;line-height:1.55;color:#3D423C">These seats are free but nobody can book them yet.</p>
+              <div style="margin:12px 0 0;display:flex;flex-wrap:wrap;gap:9px">
+                <sc-for list="{{ heldBack }}" as="h" hint-placeholder-count="1">
+                  <button type="button" onClick="{{ h.onSell }}" style="border:0;background:#0E4B34;color:#FFFFFF;padding:11px 16px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Sell seat {{ h.seat }} again</button>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
           <sc-if value="{{ canMoveBooking }}" hint-placeholder-val="{{ false }}">
             <div style="margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.1)">
               <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Change departure (operations only)</div>
@@ -635,25 +679,47 @@
           </sc-if>
           <sc-if value="{{ canCancelBooking }}" hint-placeholder-val="{{ false }}">
             <div style="margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.1)">
-              <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Booking contact (§14.3 · this booking only)</div>
+              <div style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Booking contact (this booking only)</div>
               <div style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:9px;align-items:center">
                 <input type="tel" aria-label="Booking contact number" value="{{ bkContact }}" onChange="{{ onBkContact }}" placeholder="10-digit mobile" style="width:200px;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
                 <button type="button" onClick="{{ saveBkContact }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Save contact</button>
               </div>
             </div>
-            <div style="margin:20px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.1)">
-              <label style="display:block;max-width:460px">
-                <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (required for any admin action)</span>
-                <input type="text" value="{{ adminReason }}" onChange="{{ onAdminReason }}" placeholder="Why this change is being made" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
-              </label>
-              <div style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:9px">
-                <button type="button" onClick="{{ adminCancel }}" style="border:1px solid rgba(163,58,34,.4);color:#8A2F1C;background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ adminCancelLabel }}</button>
-                <sc-if value="{{ isSuper }}" hint-placeholder-val="{{ false }}">
-                  <button type="button" onClick="{{ openOverride }}" style="border:1px solid rgba(163,58,34,.4);color:#8A2F1C;background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Refund outside policy…</button>
+            <sc-if value="{{ canCancelSeats }}" hint-placeholder-val="{{ false }}">
+            <fieldset data-cancel-seats style="margin:20px 0 0;padding:18px 0 0;border:0;border-top:1px solid rgba(14,16,20,.1);min-width:0">
+              <legend style="float:left;width:100%;padding:0;font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560">Cancel seats</legend>
+              <p style="clear:both;margin:0;padding-top:8px;max-width:62ch;font-size:12.5px;line-height:1.55;color:#3D423C">For a passenger who asked on WhatsApp. Untick anyone who is still travelling.</p>
+              <div style="margin:10px 0 0;display:flex;flex-direction:column;gap:2px;max-width:460px">
+                <sc-for list="{{ cancelPax }}" as="p" hint-placeholder-count="2">
+                  <label style="display:flex;align-items:center;gap:11px;min-height:44px;font-size:14px;cursor:pointer;color:{{ p.fg }}">
+                    <input type="checkbox" checked="{{ p.on }}" disabled="{{ p.locked }}" onChange="{{ p.onToggle }}" style="flex:none;width:18px;height:18px;accent-color:#8A2F1C" />
+                    <span><strong>{{ p.seat }}</strong> · {{ p.name }}{{ p.note }}</span>
+                  </label>
+                </sc-for>
+              </div>
+              <div style="margin:10px 0 0;padding-top:10px;border-top:1px solid rgba(14,16,20,.08);max-width:460px">
+                <label style="display:flex;align-items:center;gap:11px;min-height:44px;font-size:14px;cursor:pointer">
+                  <input type="checkbox" data-resell checked="{{ cancelResell }}" onChange="{{ onCancelResell }}" style="flex:none;width:18px;height:18px;accent-color:#0E4B34" />
+                  <span>Put these seats back on sale now</span>
+                </label>
+                <sc-if value="{{ canHonourTime }}" hint-placeholder-val="{{ false }}">
+                  <label style="display:flex;align-items:center;gap:11px;min-height:44px;font-size:14px;cursor:pointer">
+                    <input type="checkbox" data-in-time checked="{{ cancelInTime }}" onChange="{{ onCancelInTime }}" style="flex:none;width:18px;height:18px;accent-color:#0E4B34" />
+                    <span>They messaged us more than 24 hours before departure (gives the refund)</span>
+                  </label>
                 </sc-if>
               </div>
-              <p style="margin:12px 0 0;font-size:12px;line-height:1.55;color:#5F6560">{{ adminCancelNote }}</p>
-            </div>
+              <label style="display:block;max-width:460px;margin:12px 0 0">
+                <span style="display:block;font-size:12.5px;font-weight:600;margin-bottom:6px">Reason (required)</span>
+                <input type="text" value="{{ adminReason }}" onChange="{{ onAdminReason }}" placeholder="e.g. Asked on WhatsApp, plans changed" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
+              </label>
+              <button type="button" onClick="{{ cancelSeats }}" disabled="{{ cancelSeatsOff }}" style="margin:14px 0 0;border:1px solid #8A2F1C;color:#FFF9F7;background:#8A2F1C;opacity:{{ cancelSeatsOpacity }};padding:11px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ cancelSeatsLabel }}</button>
+              <p style="margin:10px 0 0;max-width:62ch;font-size:12px;line-height:1.55;color:#5F6560">{{ cancelSeatsNote }}</p>
+            </fieldset>
+            </sc-if>
+            <sc-if value="{{ isSuper }}" hint-placeholder-val="{{ false }}">
+              <button type="button" onClick="{{ openOverride }}" style="margin:14px 0 0;border:1px solid rgba(163,58,34,.4);color:#8A2F1C;background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Refund outside policy…</button>
+            </sc-if>
 
             <sc-if value="{{ overrideOpen }}" hint-placeholder-val="{{ false }}">
               <div role="dialog" aria-label="Refund outside policy" style="margin:16px 0 0;border:1px solid rgba(163,58,34,.32);border-top:2px solid #A33A22;background:#FFF9F7;padding:18px 20px;animation:dltRise .25s ease">
@@ -686,12 +752,12 @@
           <div data-m="wide">
             <div style="min-width:640px" data-ops-table>
               <div style="display:grid;grid-template-columns:minmax(0,1.3fr) 112px 132px 76px 130px;gap:12px;padding-bottom:11px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
-                <span>Passenger</span><span>Student ID</span><span>Phone</span><span>Seat</span><span>Boarding</span>
+                <span>Passenger</span><span>Roll Number</span><span>Phone</span><span>Seat</span><span>Boarding</span>
               </div>
               <sc-for list="{{ bkPassengers }}" as="p" hint-placeholder-count="2">
                 <div style="display:grid;grid-template-columns:minmax(0,1.3fr) 112px 132px 76px 130px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px;font-variant-numeric:tabular-nums" data-ops-row>
                   <span style="font-weight:600" data-cell-label="Passenger">{{ p.name }}</span>
-                  <span style="color:#3D423C" data-cell-label="Student ID">{{ p.sid }}</span>
+                  <span style="color:#3D423C" data-cell-label="Roll Number">{{ p.sid }}</span>
                   <span style="color:#3D423C" data-cell-label="Phone">{{ p.phone }}</span>
                   <span data-cell-label="Seat">{{ p.seat }}</span>
                   <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:{{ p.fg }}" data-cell-label="Boarding">{{ p.state }}</span>
@@ -898,7 +964,7 @@
           <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560">{{ pendingCount }} to board</span>
         </div>
         <div style="padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.1)">
-          <input type="search" value="{{ manifestQuery }}" onChange="{{ onManifestQuery }}" aria-label="Find a passenger" placeholder="Name, student ID, phone, seat or booking" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.18);border-radius:2px;background:#FCFBF8;font-size:16px;min-height:44px" />
+          <input type="search" value="{{ manifestQuery }}" onChange="{{ onManifestQuery }}" aria-label="Find a passenger" placeholder="Name, Roll Number, phone, seat or booking" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.18);border-radius:2px;background:#FCFBF8;font-size:16px;min-height:44px" />
         </div>
         <div data-m="wide">
           <div style="min-width:520px" data-ops-table data-ops-manifest>
@@ -906,7 +972,7 @@
               <div style="display:grid;grid-template-columns:minmax(132px,1fr) 62px 116px auto;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px" data-ops-row>
                 <div style="min-width:0">
                   <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.name }}</div>
-                  <div style="margin-top:3px;font-size:12px;color:#4A4F49;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.sub }}</div>
+                  <div style="margin-top:3px;font-size:12px;color:#4A4F49;font-variant-numeric:tabular-nums;line-height:1.45;overflow-wrap:anywhere">{{ p.sub }}</div>
                 </div>
                 <span style="font-variant-numeric:tabular-nums;white-space:nowrap">{{ p.seat }}<span style="color:#7A7F77;font-size:11px"> {{ p.typeShort }}</span></span>
                 <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:{{ p.fg }}">{{ p.state }}</span>
@@ -1040,7 +1106,7 @@
     <div style="margin:18px 0 0;display:grid;gap:12px">
       <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end" data-ops-layout>
         <label style="display:block;font-size:13px;font-weight:600">Find a passenger
-          <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" placeholder="Name, email, student ID or phone" autocomplete="off" style="display:block;margin-top:6px;width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;font-weight:400;min-height:48px" />
+          <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" placeholder="Name, email, Roll Number or phone" autocomplete="off" style="display:block;margin-top:6px;width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;font-weight:400;min-height:48px" />
         </label>
         <label style="display:block;font-size:13px;font-weight:600">Sort by
           <select value="{{ studentSort }}" onChange="{{ onStudentSort }}" style="display:block;margin-top:6px;width:100%;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FFFFFF;font-size:14px;font-weight:400;min-height:48px">
@@ -1073,7 +1139,7 @@
                   <div style="margin-top:3px;font-size:12px;font-weight:400;color:#5F6560;overflow-wrap:anywhere">{{ s.email }}</div>
                   <sc-if value="{{ s.unverified }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4px;font-size:12px;font-weight:600;color:#8A5A0E">Email not verified</div></sc-if>
                 </div>
-                <span style="color:#3D423C" data-cell-label="Student ID">{{ s.studentId }}</span>
+                <span style="color:#3D423C" data-cell-label="Roll Number">{{ s.studentId }}</span>
                 <span style="color:#3D423C" data-cell-label="Phone">{{ s.phone }}</span>
                 <span data-cell-label="Trips"><span style="display:block;font-weight:600">{{ s.travel }}</span><span style="display:block;margin-top:3px;font-size:12px;color:#5F6560">{{ s.trips }}</span></span>
                 <span style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end" data-ops-actions>
@@ -1133,7 +1199,7 @@
   <sc-if value="{{ atRequests }}" hint-placeholder-val="{{ false }}">
   <section>
     <h1 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em">Requests</h1>
-    <p style="margin:9px 0 0;max-width:62ch;font-size:13px;line-height:1.6;color:#3D423C">Notify-me requests, student ID change requests and account deletion requests. Messages are sent by hand at launch, so marking one notified is a real state change.</p>
+    <p style="margin:9px 0 0;max-width:62ch;font-size:13px;line-height:1.6;color:#3D423C">Notify-me requests, Roll Number change requests and account deletion requests. Messages are sent by hand at launch, so marking one notified is a real state change.</p>
     <div data-m="wide" style="margin:18px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
       <div style="min-width:760px" data-ops-table>
         <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px 116px auto;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
@@ -1202,12 +1268,12 @@
     <div data-m="wide" style="margin:16px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
       <div style="min-width:860px" data-ops-table>
         <div style="display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(130px,1fr) 120px 130px minmax(180px,1.2fr) 138px;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
-          <span>Preferred times</span><span>Name</span><span>Phone</span><span>Student ID</span><span>Email</span><span>Updated</span>
+          <span>Preferred times</span><span>Name</span><span>Phone</span><span>Roll Number</span><span>Email</span><span>Updated</span>
         </div>
         <sc-for list="{{ pollResponses }}" as="r" hint-placeholder-count="8">
           <div style="display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(130px,1fr) 120px 130px minmax(180px,1.2fr) 138px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid rgba(14,16,20,.08);font-size:12.5px" data-ops-row>
             <span style="font-weight:600;color:#0E4B34" data-cell-label="Preferred times">{{ r.choices }}</span>
-            <span data-cell-label="Name">{{ r.name }}</span><span data-cell-label="Phone">{{ r.phone }}</span><span data-cell-label="Student ID">{{ r.studentId }}</span>
+            <span data-cell-label="Name">{{ r.name }}</span><span data-cell-label="Phone">{{ r.phone }}</span><span data-cell-label="Roll Number">{{ r.studentId }}</span>
             <span style="overflow:hidden;text-overflow:ellipsis" data-cell-label="Email">{{ r.email }}</span>
             <span style="font-family:'Martian Mono',monospace;font-size:8.5px;color:#6A7069" data-cell-label="Updated">{{ r.updated }}</span>
           </div>
@@ -1548,6 +1614,13 @@ function pickBoardingTrip(trips, now) {
   return trips.find(t => t.status === 'BOARDING') || null;
 }
 
+/* The seats a booking still holds. A fully cancelled booking keeps listing all
+   of its seats for the record. */
+const liveSeats = b => {
+  const live = b.passengers.filter(p => p.boardingStatus !== 'CANCELLED');
+  return live.length ? live : b.passengers;
+};
+
 class Component extends DCLogic {
   /* Migrated off dlt-store.js onto the real backend through dlt-client.js,
    * same architecture as Booking/Dashboard/Account: DLT.boot() once, every
@@ -1585,6 +1658,7 @@ class Component extends DCLogic {
 
     vehicleFormOpen: false, vfId: null, vfName: '', vfReg: '', vfRows: 11, vfStatus: 'AVAILABLE',
     bkContact: null,
+    cancelForm: null, cancelBusy: false,
     overrideOpen: false, ovAmount: '', ovReason: '', ovCancel: true,
     manualOpen: false, mbTrip: '', mbType: 'COMPLIMENTARY', mbName: '', mbSid: '', mbPhone: '',
     mbEmail: '', mbReason: '',
@@ -1799,6 +1873,73 @@ class Component extends DCLogic {
     if (force) return run();
     this._searchDebounce = setTimeout(run, 300);
   }
+  /* ---- cancelling seats a passenger asked us to cancel. The refund shown is a
+     preview of the 24-hour rule; the server works out and returns the real one. */
+  _cancelForm(booking) {
+    const f = this.state.cancelForm;
+    return f && booking && f.id === booking.id ? f : { id: booking ? booking.id : null, skip: {}, resell: true, inTime: false };
+  }
+  _cancelVals(booking, allow, isSuper) {
+    const none = { canCancelSeats: false, cancelPax: [], cancelResell: true, canHonourTime: false, cancelInTime: false,
+      cancelSeatsLabel: '', cancelSeatsNote: '', cancelSeatsOff: true, cancelSeatsOpacity: '1',
+      onCancelResell: () => {}, onCancelInTime: () => {}, cancelSeats: () => {}, hasHeldBack: false, heldBack: [] };
+    if (!booking) return none;
+    const form = this._cancelForm(booking), set = patch => this.setState({ cancelForm: { ...form, ...patch } });
+    const trip = booking.trip || {}, live = booking.passengers.filter(p => p.boardingStatus !== 'CANCELLED');
+    const active = ['OPEN', 'BOOKING_CLOSED', 'BOARDING'].indexOf(trip.status) >= 0;
+    const pick = live.filter(p => p.boardingStatus === 'NOT_BOARDED' && !form.skip[p.id]);
+    const early = new Date(trip.departureAt).getTime() - Date.now() >= 24 * 3600000;
+    const inTime = !early && isSuper && form.inTime;
+    const due = !(early || inTime) || !pick.length ? 0
+      : pick.length === live.length ? booking.refundable : Math.min(booking.refundable, booking.unitPrice * pick.length);
+    const n = pick.length + (pick.length === 1 ? ' seat' : ' seats'), busy = !!this.state.cancelBusy;
+    const held = active && allow('seat.block') ? booking.heldBackSeats || [] : [];
+    return {
+      canCancelSeats: allow('booking.cancel') && booking.status === 'CONFIRMED' && active && live.length > 0,
+      cancelPax: live.map(p => {
+        const locked = p.boardingStatus !== 'NOT_BOARDED';
+        return { seat: p.seatNumber, name: p.name, locked, on: !locked && !form.skip[p.id], fg: locked ? '#5F6560' : '#0E1014',
+          note: locked ? ' (' + p.boardingStatus.replace(/_/g, ' ').toLowerCase() + ')' : '',
+          onToggle: e => set({ skip: { ...form.skip, [p.id]: !e.target.checked } }) };
+      }),
+      cancelResell: form.resell, onCancelResell: e => set({ resell: e.target.checked }),
+      canHonourTime: isSuper && !early && booking.refundable > 0, cancelInTime: inTime,
+      onCancelInTime: e => set({ inTime: e.target.checked }),
+      cancelSeatsLabel: busy ? 'Cancelling…' : !pick.length ? 'Choose a seat to cancel'
+        : 'Cancel ' + n + (due > 0 ? ' · ' + DLT.fmt.money(due) + ' refund' : ' · no refund'),
+      cancelSeatsNote: (early || inTime ? 'Full fare back for each cancelled seat. ' : 'Inside 24 hours of departure, so the fare is not refunded. ')
+        + 'The pass stops scanning straight away and this cannot be undone. '
+        + (form.resell ? (trip.status === 'OPEN' ? 'The seats can be booked again at once.' : 'Booking is closed on this trip, so the seats only sell if you reopen it.')
+          : 'The seats stay off sale until you press “Sell again” on this booking.'),
+      cancelSeatsOff: busy || !pick.length, cancelSeatsOpacity: busy || !pick.length ? '.55' : '1',
+      cancelSeats: async () => {
+        if (this.state.cancelBusy || !pick.length) return;
+        const reason = this.state.adminReason.trim();
+        if (reason.length < 4) { this.bad(new Error('Enter a reason before cancelling')); return; }
+        this.setState({ cancelBusy: true });
+        try {
+          const r = await DLT.admin.cancelSeats(booking.id, { passengerIds: pick.map(p => p.id), reason, resell: form.resell, requestedInTime: inTime });
+          this.setState({ adminReason: '', cancelForm: null });
+          this.ok('Cancelled ' + r.seats.join(', ') + ' on ' + booking.code + '. '
+            + (r.refundAmount > 0 ? DLT.fmt.money(r.refundAmount) + ' refund started. ' : 'No refund. ')
+            + (!r.resell ? 'Seats kept off sale.' : r.bookable ? 'Seats are back on sale.' : 'Seats are free, but booking is closed on this trip.'));
+          await Promise.all([this._loadBooking(booking.id), this._reloadTrips({ silent: true }),
+            DLT.admin.dashboard().then(dashboard => this._patch({ dashboard })).catch(() => {})]);
+          await this._searchBookings(true);
+        } catch (e) { this.bad(e); }
+        finally { this.setState({ cancelBusy: false }); }
+      },
+      hasHeldBack: held.length > 0,
+      heldBack: held.map(seat => ({ seat, onSell: async () => {
+        try {
+          await DLT.admin.unblockSeat(trip.id, seat, 'Cancelled seat sold again · ' + booking.code);
+          this.ok('Seat ' + seat + (trip.status === 'OPEN' ? ' is back on sale.' : ' is free, but booking is closed on this trip.'));
+          await Promise.all([this._loadBooking(booking.id), this._reloadTrips({ silent: true })]);
+        } catch (e) { this.bad(e); }
+      } })),
+    };
+  }
+
   async _loadBooking(id, opts = {}) {
     const request = this._bookingRequest = (this._bookingRequest || 0) + 1;
     this.setState({ bookingId: id });
@@ -2341,10 +2482,10 @@ class Component extends DCLogic {
       canDecide: r.status === 'PENDING' &&
         ['STUDENT_ID_CHANGE', 'ACCOUNT_DELETION'].includes(r.kind) && allow('notification.resolve'),
       onApprove: () => this.ask(
-        r.kind === 'ACCOUNT_DELETION' ? 'Approve account deletion' : 'Approve the student ID change',
+        r.kind === 'ACCOUNT_DELETION' ? 'Approve account deletion' : 'Approve the Roll Number change',
         r.kind === 'ACCOUNT_DELETION'
           ? 'The account is deactivated and the personal details are anonymised. Bookings, payments, refunds and boarding records are kept, as the retention policy requires. This cannot be undone.'
-          : 'This moves the protected Student ID on the account to the requested value. Boarding checks use it, so only approve it against a physical card.',
+          : 'This moves the protected Roll Number on the account to the requested value. Boarding checks use it, so only approve it against a physical card.',
         'Approve', 'e.g. Physical student card checked at the desk',
         async (reason) => {
           const out = await DLT.admin.decideRequest(r.id, 'approve', reason);
@@ -2911,7 +3052,7 @@ class Component extends DCLogic {
       bkCode: booking ? booking.code : '',
       bkTrip: booking && booking.trip ? DLT.fmt.when(booking.trip.departureAt) : '',
       bkOwner: booking && booking.owner ? booking.owner.name : '—',
-      bkPaxCount: booking ? booking.passengers.length + (booking.passengers.length === 1 ? ' passenger' : ' passengers') : '',
+      bkPaxCount: booking ? liveSeats(booking).length + (liveSeats(booking).length === 1 ? ' passenger' : ' passengers') : '',
       bkTabs: ['Overview', 'Passengers', 'Payment', 'Boarding', 'Activity'].map(l => ({
         label: l, on: st.bkTab === l,
         bd: st.bkTab === l ? '#0E4B34' : 'transparent',
@@ -2925,7 +3066,7 @@ class Component extends DCLogic {
         { k: 'Status', v: booking.status.replace(/_/g, ' '), fg: booking.status === 'CONFIRMED' ? '#0E4B34' : '#8A5A0E' },
         { k: 'Trip', v: booking.trip ? DLT.fmt.when(booking.trip.departureAt) : '—', fg: '#0E1014' },
         { k: 'Vehicle', v: booking.trip && booking.trip.vehicle ? booking.trip.vehicle.name + ' · ' + booking.trip.vehicle.registration : '—', fg: '#0E1014' },
-        { k: 'Seats', v: booking.passengers.map(x => x.seatNumber).join(', ') || '—', fg: '#0E1014' },
+        { k: 'Seats', v: liveSeats(booking).map(x => x.seatNumber).join(', ') || '—', fg: '#0E1014' },
         { k: 'Boarding code', v: booking.boardingCode, fg: '#0E1014' },
         { k: 'Owner', v: booking.owner ? booking.owner.name + ' · ' + (booking.owner.studentId || '—') : '—', fg: '#0E1014' },
         { k: 'Booked', v: DLT.fmt.dateTime(booking.createdAt), fg: '#0E1014' },
@@ -2945,20 +3086,7 @@ class Component extends DCLogic {
         ['CANCELLED_BY_DLT', 'CANCELLED_BY_STUDENT'].indexOf(booking.status) < 0,
       adminReason: st.adminReason,
       onAdminReason: e => this.setState({ adminReason: e.target.value }),
-      adminCancelLabel: booking ? 'Cancel booking' + (booking.trip &&
-        (booking.trip.departureAt - Date.now()) >= 24 * 3600000 ? ' · full refund' : ' · no refund due') : 'Cancel',
-      adminCancelNote: 'The refund is calculated from the 24-hour policy at the moment you confirm. A reason is mandatory and is written to the audit log.',
-      adminCancel: async () => {
-        try {
-          if (!st.adminReason.trim()) throw new Error('Enter a reason before cancelling');
-          const res = await DLT.bookings.cancel(booking.id, st.adminReason.trim());
-          this.setState({ adminReason: '' });
-          this.ok('Booking cancelled. ' + (res.refundAmount > 0
-            ? '₹' + res.refundAmount + ' refund raised against the original payment.' : 'No refund was due under the policy.'));
-          await this._loadBooking(booking.id);
-          await this._searchBookings(true);
-        } catch (e) { this.bad(e); }
-      },
+      ...this._cancelVals(booking, allow, isSuper),
       bkPassengers: booking ? booking.passengers.map(x => ({
         name: x.name, sid: x.studentId, phone: x.phone || '—', seat: x.seatNumber,
         state: x.boardingStatus.replace(/_/g, ' '),

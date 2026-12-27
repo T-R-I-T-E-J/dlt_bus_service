@@ -127,7 +127,7 @@ async function booked(user: string, seats: string[]) {
   return pay.createBooking({
     tripId: TRIP, holder: { userId: user }, contactPhone: '9876543210',
     idempotencyKey: `k-${user}-${seats.join('')}-${Math.random()}`,
-    passengers: seats.map((s, i) => ({ seatNumber: s, name: `Passenger ${i + 1}`, studentId: `WU10000${i}` })),
+    passengers: seats.map((s, i) => ({ seatNumber: s, name: `Passenger ${i + 1}`, studentId: `25WU010000${i}` })),
   });
 }
 
@@ -283,12 +283,12 @@ describe('payment expiry audit regressions [provider-simulated]', () => {
   test('manual refund does not block a later online refund', async () => {
     const manual = await pay.createManualBooking({ tripId: TRIP, type: 'PAID_EXTERNALLY',
       contactPhone: '9876543210', reason: 'Cash at the office', actorId: SUPER,
-      passengers: [{ seatNumber: '2A', name: 'Cash Student', studentId: 'WU209999' }] });
+      passengers: [{ seatNumber: '2A', name: 'Cash Student', studentId: '25WU0109999' }] });
     await pay.cancelBooking(manual.id, A(SUPER, 'SUPER_ADMIN'));
     const b = await booked(ALICE, ['2B']);
     const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
     await deliver(co.paymentId, 'captured', { providerPaymentId: 'pay_after_manual' });
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     assert.equal(await pay.dispatchPendingRefunds(rp), 1);
     assert.ok((await q('SELECT provider_refund_id FROM refunds WHERE booking_id=$1', [b.id])).rows[0].provider_refund_id);
   });
@@ -297,7 +297,7 @@ describe('payment expiry audit regressions [provider-simulated]', () => {
     const b = await booked(ALICE, ['2A']);
     const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
     await deliver(co.paymentId, 'captured');
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     let calls = 0;
     const unavailable = { ...rp, async createRefund(): Promise<never> { calls++; throw new Error('timeout'); } };
     await pay.dispatchPendingRefunds(unavailable);
@@ -312,12 +312,12 @@ describe('payment expiry audit regressions [provider-simulated]', () => {
     const old = await booked(ALICE, ['2A']);
     const oldCheckout = await pay.createCheckout(old.id, A(ALICE), rp) as any;
     await deliver(oldCheckout.paymentId, 'captured');
-    await pay.cancelBooking(old.id, A(ALICE));
+    await pay.cancelBooking(old.id, A(SUPER, 'SUPER_ADMIN'));
     await q(`UPDATE refunds SET provider_status='dispatch error: response lost' WHERE booking_id=$1`, [old.id]);
     const fresh = await booked(BOB, ['2B']);
     const freshCheckout = await pay.createCheckout(fresh.id, A(BOB), rp) as any;
     await deliver(freshCheckout.paymentId, 'captured');
-    await pay.cancelBooking(fresh.id, A(BOB));
+    await pay.cancelBooking(fresh.id, A(SUPER, 'SUPER_ADMIN'));
     assert.equal(await pay.dispatchPendingRefunds(rp), 1);
     const { rows: [legacy] } = await q('SELECT * FROM refunds WHERE booking_id=$1', [old.id]);
     assert.equal(legacy.provider_refund_id, null);
@@ -342,7 +342,7 @@ describe('booking creation', () => {
     await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, '3A', BOB]);
     await assert.rejects(pay.createBooking({
       tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
-      idempotencyKey: 'k1', passengers: [{ seatNumber: '3A', name: 'Alice A', studentId: 'WU0001' }],
+      idempotencyKey: 'k1', passengers: [{ seatNumber: '3A', name: 'Alice A', studentId: '25WU0100001' }],
     }), /hold on seat 3A has gone/);
   });
 
@@ -352,7 +352,7 @@ describe('booking creation', () => {
               WHERE trip_id=$1 AND seat_number='3B'`, [TRIP]);
     await assert.rejects(pay.createBooking({
       tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
-      idempotencyKey: 'k2', passengers: [{ seatNumber: '3B', name: 'Alice A', studentId: 'WU0001' }],
+      idempotencyKey: 'k2', passengers: [{ seatNumber: '3B', name: 'Alice A', studentId: '25WU0100001' }],
     }));
   });
 
@@ -360,7 +360,7 @@ describe('booking creation', () => {
     await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, '4A', ALICE]);
     const args = { tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
       idempotencyKey: 'same-key',
-      passengers: [{ seatNumber: '4A', name: 'Alice A', studentId: 'WU0001' }] };
+      passengers: [{ seatNumber: '4A', name: 'Alice A', studentId: '25WU0100001' }] };
     const first = await pay.createBooking(args);
     const second = await pay.createBooking(args);
     assert.equal(first.id, second.id);
@@ -372,7 +372,7 @@ describe('booking creation', () => {
     await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, '4B', ALICE]);
     await assert.rejects(pay.createBooking({ tripId: TRIP, holder: { userId: ALICE },
       contactPhone: '12345', idempotencyKey: 'k3',
-      passengers: [{ seatNumber: '4B', name: 'Alice A', studentId: 'WU0001' }] }), /mobile/);
+      passengers: [{ seatNumber: '4B', name: 'Alice A', studentId: '25WU0100001' }] }), /mobile/);
   });
 
   /* THE REPRODUCED DEFECT, found under real failure-mode testing simulating a
@@ -389,14 +389,14 @@ describe('booking creation', () => {
     const first = await pay.createBooking({
       tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
       idempotencyKey: 'refresh-key-A',
-      passengers: [{ seatNumber: '5A', name: 'Alice A', studentId: 'WU0001' }],
+      passengers: [{ seatNumber: '5A', name: 'Alice A', studentId: '25WU0100001' }],
     });
     assert.equal(first.status, 'PAYMENT_PENDING');
 
     await assert.rejects(pay.createBooking({
       tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210',
       idempotencyKey: 'refresh-key-B',   // a genuinely different key — not a replay
-      passengers: [{ seatNumber: '5A', name: 'Alice A', studentId: 'WU0001' }],
+      passengers: [{ seatNumber: '5A', name: 'Alice A', studentId: '25WU0100001' }],
     }), new RegExp(first.code));
 
     const s = await seatOf('5A');
@@ -862,7 +862,7 @@ describe('cancellation and refunds (F-05, F-12)', () => {
     const b = await confirmed(ALICE, '1D');
     const quote = await pay.cancellationQuote(b.id, A(ALICE));
     assert.equal(quote.amount, FARE);
-    const out = await pay.cancelBooking(b.id, A(ALICE));
+    const out = await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     assert.equal(out.refundAmount, FARE);
     assert.equal((await seatOf('1D')).status, 'AVAILABLE');
     const { rows: [p] } = await q(
@@ -874,12 +874,12 @@ describe('cancellation and refunds (F-05, F-12)', () => {
     const b = await confirmed(ALICE, '2C');
     await fixtureSql(`UPDATE trips SET departure_at = now() + interval '18 hours' WHERE id=$1`, [TRIP]);
     assert.equal((await pay.cancellationQuote(b.id, A(ALICE))).amount, 0);
-    assert.equal((await pay.cancelBooking(b.id, A(ALICE))).refundAmount, 0);
+    assert.equal((await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'))).refundAmount, 0);
   });
 
   test('F-05 · money out can never exceed money in', async () => {
     const b = await confirmed(ALICE, '2D');
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     await assert.rejects(pay.overrideRefund({ bookingId: b.id, amount: 1,
       reason: 'trying to double refund', actorId: SUPER }), /Nothing is left to refund/);
   });
@@ -929,11 +929,102 @@ describe('cancellation and refunds (F-05, F-12)', () => {
     await q(`INSERT INTO waitlist_entries (trip_id,user_id,position) VALUES ($1,$2,1)`, [TRIP, BOB]);
     await q(`UPDATE trip_seats SET status='BLOCKED', block_reason='fill'
               WHERE trip_id=$1 AND status='AVAILABLE'`, [TRIP]);
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     const { rows: [w] } = await q(
       `SELECT status, reserved_seat_id FROM waitlist_entries WHERE trip_id=$1`, [TRIP]);
     assert.equal(w.status, 'CLAIM_OFFERED');
     assert.ok(w.reserved_seat_id);
+  });
+});
+
+describe('Roll Number is mandatory', () => {
+  const make = async (ids: string[]) => {
+    const seats = ids.map((_, i) => `9${'ABCD'[i]}`);
+    for (const s of seats) await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, s, ALICE]);
+    return pay.createBooking({ tripId: TRIP, holder: { userId: ALICE }, contactPhone: '9876543210', idempotencyKey: `roll-${ids.join()}`,
+      passengers: ids.map((studentId, i) => ({ seatNumber: seats[i]!, name: `Passenger ${i + 1}`, studentId })) } as any) as any;
+  };
+  test('a missing, old-style or repeated Roll Number is refused and nothing is booked', async () => {
+    for (const bad of ['', 'WU204118', '25WU1101168', '25WU010116'])
+      await assert.rejects(make([bad]), /Roll Number, like 25WU0101168/);
+    await assert.rejects(make(['25WU0101168', '25wu0101168']), /entered twice/);
+    assert.equal((await q('SELECT count(*)::int AS n FROM bookings')).rows[0].n, 0);
+  });
+  test('it is stored in capitals without spaces', async () => {
+    const b = await make(['25wu 010 1168']);
+    const { rows: [p] } = await q('SELECT student_id FROM booking_passengers WHERE booking_id=$1', [b.id]);
+    assert.equal(p.student_id, '25WU0101168');
+  });
+});
+
+describe('paid tickets are cancelled by operations, seat by seat', () => {
+  async function paid(seats: string[], user = ALICE) {
+    const b = await booked(user, seats);
+    const co = await pay.createCheckout(b.id, A(user), rp) as any;
+    await deliver(co.paymentId, 'captured');
+    const { rows } = await q('SELECT id, seat_number FROM booking_passengers WHERE booking_id=$1', [b.id]);
+    return { b, id: (seat: string) => rows.find((r: any) => r.seat_number === seat).id, all: rows.map((r: any) => r.id) };
+  }
+  const sup = () => A(SUPER, 'SUPER_ADMIN');
+  const inHours = (h: number) => fixtureSql(`UPDATE trips SET departure_at = now() + interval '${h} hours' WHERE id=$1`, [TRIP]);
+
+  test('a passenger cannot cancel a paid ticket; nothing changes', async () => {
+    const { b, all } = await paid(['5A']);
+    await assert.rejects(pay.cancelBooking(b.id, A(ALICE)), /WhatsApp/);
+    await assert.rejects(pay.cancelSeats(b.id, { passengerIds: all, reason: 'let me out', resell: true }, A(ALICE)), /role cannot/);
+    assert.equal((await pay.bookingViewById(b.id)).status, 'CONFIRMED');
+    assert.equal((await seatOf('5A')).status, 'BOOKED');
+    assert.equal((await money(b.id)).refundable, FARE);
+  });
+
+  test('one seat of two: only that seat is freed, voided and refunded', async () => {
+    const { b, id } = await paid(['5A', '5B']);
+    const out = await pay.cancelSeats(b.id, { passengerIds: [id('5B')], reason: 'Asked on WhatsApp', resell: true }, sup());
+    assert.equal(out.refundAmount, FARE); assert.equal(out.whole, false);
+    assert.equal((await seatOf('5B')).status, 'AVAILABLE');
+    assert.equal((await seatOf('5A')).status, 'BOOKED');
+    assert.equal((await pay.bookingViewById(b.id)).status, 'CONFIRMED');
+    const { rows } = await q('SELECT passenger_id, status FROM boarding_passes WHERE booking_id=$1', [b.id]);
+    assert.equal(rows.find((r: any) => r.passenger_id === id('5B')).status, 'VOID');
+    assert.equal(rows.find((r: any) => r.passenger_id === id('5A')).status, 'VALID');
+    const { report } = await import('../src/domain/admin.ts');
+    const [sum] = await report('trips', { tripId: TRIP }, sup() as any) as any[];
+    assert.equal(sum.passengers, 1, 'the cancelled seat is no longer counted as a passenger');
+    await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, '5B', BOB]);
+    await assert.rejects(pay.cancelSeats(b.id, { passengerIds: [id('5B')], reason: 'twice over', resell: true }, sup()), /already cancelled/);
+    const rest = await pay.cancelSeats(b.id, { passengerIds: [id('5A')], reason: 'The other one too', resell: true }, sup());
+    assert.equal(rest.whole, true); assert.equal(rest.refundAmount, FARE);
+    assert.equal((await money(b.id)).refundable, 0);
+    assert.equal((await pay.bookingViewById(b.id)).status, 'CANCELLED_BY_DLT');
+  });
+
+  test('kept off sale: the seat is blocked under the booking until it is released', async () => {
+    const { b, all } = await paid(['6A']);
+    await pay.cancelSeats(b.id, { passengerIds: all, reason: 'Asked on WhatsApp', resell: false }, sup());
+    const s = await seatOf('6A');
+    assert.equal(s.status, 'BLOCKED'); assert.equal(s.block_reason, pay.heldBackReason(b.code)); assert.equal(s.booking_id, null);
+    const admin = await import('../src/domain/admin.ts');
+    assert.deepEqual((await admin.bookingDetail(b.id, sup() as any)).heldBackSeats, ['6A']);
+    await admin.unblockSeat(TRIP, '6A', sup() as any, 'Sell it again');
+    assert.equal((await seatOf('6A')).status, 'AVAILABLE');
+    assert.deepEqual((await admin.bookingDetail(b.id, sup() as any)).heldBackSeats, []);
+  });
+
+  test('inside 24 hours nothing is refunded, unless a Super Admin confirms they asked in time', async () => {
+    const one = await paid(['7A']), two = await paid(['7B'], BOB);
+    await inHours(10);
+    assert.equal((await pay.cancelSeats(one.b.id, { passengerIds: one.all, reason: 'Asked too late', resell: true }, sup())).refundAmount, 0);
+    const ops = A(SUPER, 'OPS_ADMIN');
+    await assert.rejects(pay.cancelSeats(two.b.id, { passengerIds: two.all, reason: 'Asked yesterday', resell: true, requestedInTime: true }, ops), /role cannot/);
+    assert.equal((await pay.cancelSeats(two.b.id, { passengerIds: two.all, reason: 'Asked yesterday', resell: true, requestedInTime: true }, sup())).refundAmount, FARE);
+    const { rows: [r] } = await q('SELECT is_override, reason FROM refunds WHERE booking_id=$1', [two.b.id]);
+    assert.equal(r.is_override, true); assert.match(r.reason, /before the 24-hour limit: Asked yesterday/);
+  });
+
+  test('a boarded passenger cannot be cancelled', async () => {
+    const { b, all } = await paid(['8A']);
+    await fixtureSql(`UPDATE booking_passengers SET boarding_status='BOARDED' WHERE booking_id=$1`, [b.id]);
+    await assert.rejects(pay.cancelSeats(b.id, { passengerIds: all, reason: 'Changed their mind', resell: true }, sup()), /already recorded at the door/);
   });
 });
 
@@ -947,7 +1038,7 @@ describe('refund dispatch and refund webhooks [provider-simulated]', () => {
       const b = await booked(ALICE, ['13A']);
       const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
       await deliver(co.paymentId, 'captured', { providerPaymentId: 'pay_refundable' });
-      await pay.cancelBooking(b.id, A(ALICE));
+      await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
 
       const before = await q(`SELECT provider_refund_id FROM refunds WHERE booking_id=$1`, [b.id]);
       assert.equal(before.rows[0].provider_refund_id, null, 'not yet dispatched');
@@ -981,7 +1072,7 @@ describe('refund dispatch and refund webhooks [provider-simulated]', () => {
     const b = await booked(ALICE, ['13C']);
     const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
     await deliver(co.paymentId, 'captured', { providerPaymentId: 'pay_r3' });
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     await q(`UPDATE refunds SET provider_refund_id='rfnd_r3', provider_status='created'
               WHERE booking_id=$1`, [b.id]);
     const { rows: [r] } = await q('SELECT * FROM refunds WHERE booking_id=$1', [b.id]);
@@ -994,7 +1085,7 @@ describe('refund dispatch and refund webhooks [provider-simulated]', () => {
     const b = await booked(ALICE, ['13D']);
     const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
     await deliver(co.paymentId, 'captured', { providerPaymentId: 'pay_r4' });
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
     await pay.dispatchPendingRefunds(rp);
     const n1 = rp.refunds.size;
     await pay.dispatchPendingRefunds(rp);
@@ -1006,7 +1097,7 @@ describe('refund dispatch and refund webhooks [provider-simulated]', () => {
      * has money that never went through the provider */
     const b = await pay.createManualBooking({ tripId: TRIP, type: 'PAID_EXTERNALLY',
       contactPhone: '9876543210', reason: 'Paid in cash at the office', actorId: SUPER,
-      passengers: [{ seatNumber: '14A', name: 'Cash Payer', studentId: 'WU209999' }] });
+      passengers: [{ seatNumber: '14A', name: 'Cash Payer', studentId: '25WU0109999' }] });
     await q(`UPDATE payments SET provider='MANUAL_EXTERNAL', provider_payment_id=NULL
               WHERE booking_id=$1`, [b.id]);
     await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
@@ -1023,7 +1114,7 @@ describe('§40 manual bookings', () => {
   const blockedInput = () => ({ tripId: TRIP, type: 'PAID_EXTERNALLY' as const,
     userId: BOB, assignBlocked: true, paymentConfirmed: true, externalReference: 'UTR-BLOCKED-123',
     contactPhone: '9876543210', reason: 'QR payment received for reserved customer', actorId: SUPER,
-    passengers: [{ seatNumber: '6A', name: 'Bob Customer', studentId: 'WU208888' }] });
+    passengers: [{ seatNumber: '6A', name: 'Bob Customer', studentId: '25WU0108888' }] });
 
   test('a blocked seat becomes an account-linked paid ticket with its payment reference and audit history', async () => {
     await q("UPDATE trip_seats SET status='BLOCKED',block_reason='Reserved for waiting customer' WHERE trip_id=$1 AND seat_number='6A'", [TRIP]);
@@ -1051,7 +1142,7 @@ describe('§40 manual bookings', () => {
     await assert.rejects(pay.createManualBooking({...blockedInput(), paymentConfirmed: false}), /collected QR/);
     await assert.rejects(pay.createManualBooking({...blockedInput(), externalReference: ''}), /collected QR/);
     await assert.rejects(pay.createManualBooking({...blockedInput(), userId: SUPER}), /active customer/);
-    await assert.rejects(pay.createManualBooking({...blockedInput(), passengers: [{seatNumber:'6B', name:'Bob Customer',studentId:'WU208888'}]}), /not blocked/);
+    await assert.rejects(pay.createManualBooking({...blockedInput(), passengers: [{seatNumber:'6B', name:'Bob Customer',studentId:'25WU0108888'}]}), /not blocked/);
     assert.equal((await q('SELECT count(*)::int n FROM bookings')).rows[0].n, 0);
     assert.equal((await q("SELECT status FROM trip_seats WHERE trip_id=$1 AND seat_number='6A'", [TRIP])).rows[0].status,'BLOCKED');
   });
@@ -1063,14 +1154,14 @@ describe('§40 manual bookings', () => {
     assert.equal(attempts.filter(x => x.status === 'fulfilled').length,1);
     const {rows: [payment]} = await q("SELECT provider_reference FROM payments WHERE status='SUCCESS'");
     await assert.rejects(pay.createManualBooking({...blockedInput(), externalReference: payment.provider_reference,
-      passengers:[{seatNumber:'6B',name:'Bob Customer',studentId:'WU208888'}]}), /already recorded/);
+      passengers:[{seatNumber:'6B',name:'Bob Customer',studentId:'25WU0108888'}]}), /already recorded/);
     assert.equal((await q('SELECT count(*)::int n FROM bookings')).rows[0].n,1);
   });
 
   test('a paid-externally booking records the fare against a manual provider', async () => {
     const b = await pay.createManualBooking({ tripId: TRIP, type: 'PAID_EXTERNALLY',
       contactPhone: '9876543210', reason: 'Paid in cash at the university office', actorId: SUPER,
-      passengers: [{ seatNumber: '6D', name: 'Cash Payer', studentId: 'WU208888' }] });
+      passengers: [{ seatNumber: '6D', name: 'Cash Payer', studentId: '25WU0108888' }] });
     assert.equal(b.totalAmount, FARE);
     assert.equal(b.payment.provider, 'MANUAL_EXTERNAL');
     assert.equal(b.payment.status, 'SUCCESS');
@@ -1081,11 +1172,11 @@ describe('§40 manual bookings', () => {
   test('a manual booking needs a reason and an available seat', async () => {
     await assert.rejects(pay.createManualBooking({ tripId: TRIP, type: 'COMPLIMENTARY',
       contactPhone: '9876543210', reason: '', actorId: SUPER,
-      passengers: [{ seatNumber: '7A', name: 'X Y Z', studentId: 'WU0001' }] }), /reason/);
+      passengers: [{ seatNumber: '7A', name: 'X Y Z', studentId: '25WU0100001' }] }), /reason/);
     await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [TRIP, '7B', ALICE]);
     await assert.rejects(pay.createManualBooking({ tripId: TRIP, type: 'COMPLIMENTARY',
       contactPhone: '9876543210', reason: 'Taking a held seat', actorId: SUPER,
-      passengers: [{ seatNumber: '7B', name: 'X Y Z', studentId: 'WU0001' }] }), /not available/);
+      passengers: [{ seatNumber: '7B', name: 'X Y Z', studentId: '25WU0100001' }] }), /not available/);
   });
 });
 
@@ -1103,7 +1194,7 @@ describe('F-02 · paying for a claimed waitlist seat [provider-simulated]', () =
 
     const b = await pay.createBooking({ tripId: TRIP, holder: { userId: BOB },
       contactPhone: '9876543210', idempotencyKey: 'wl-1',
-      passengers: [{ seatNumber: '8A', name: 'Bob B', studentId: 'WU0002' }] });
+      passengers: [{ seatNumber: '8A', name: 'Bob B', studentId: '25WU0100002' }] });
     const co = await pay.createCheckout(b.id, A(BOB), rp) as any;
     await deliver(co.paymentId, 'captured');
 
@@ -1161,7 +1252,7 @@ describe('M-2/M-3 · paidAt and refund rows on the booking projection', () => {
     const b = await booked(ALICE, ['2D']);
     const co = await pay.createCheckout(b.id, A(ALICE), rp) as any;
     await deliver(co.paymentId, 'captured', { providerPaymentId: 'pay_m3a' });
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
 
     const pendingView = await pay.bookingViewById(b.id);
     assert.equal(pendingView.refunds.length, 1);
@@ -1196,7 +1287,7 @@ describe('M-2/M-3 · paidAt and refund rows on the booking projection', () => {
     await deliver(p2.id, 'captured', { eventId: 'evt_m3dup' });
 
     /* now cancel, which raises a second refund against the remaining balance */
-    await pay.cancelBooking(b.id, A(ALICE));
+    await pay.cancelBooking(b.id, A(SUPER, 'SUPER_ADMIN'));
 
     const v = await pay.bookingViewById(b.id);
     assert.ok(v.refunds.length >= 2, `expected more than one refund row, got ${v.refunds.length}`);
@@ -1273,7 +1364,7 @@ describe('§12 · the booking cap is five, at every layer that enforces it', () 
       tripId: TRIP, holder: { userId: BOB }, contactPhone: '9876543210',
       idempotencyKey: 'k-six',
       passengers: ['11A', '11B', '11C', '11D', '12A', '12B'].map((s, i) => ({
-        seatNumber: s, name: `Passenger ${i + 1}`, studentId: `WU30000${i}` })),
+        seatNumber: s, name: `Passenger ${i + 1}`, studentId: `25WU030000${i}` })),
     }), /Up to 5 passengers in one booking/);
   });
 });
