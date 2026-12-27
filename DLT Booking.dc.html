@@ -316,7 +316,7 @@
   <section aria-labelledby="pax-h">
     <div style="font-family:'Martian Mono',monospace;font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:#5F6560">Step 03 · {{ tripLabel }}</div>
     <h1 id="pax-h" style="margin:9px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.7vw,34px);line-height:1.04;letter-spacing:-.02em">Who's travelling?</h1>
-    <p style="margin:10px 0 0;max-width:52ch;font-size:13.5px;line-height:1.6;color:#3D423C">Every passenger needs their own name, student ID and phone number — the boarding pass is issued per person.</p>
+    <p style="margin:10px 0 0;max-width:52ch;font-size:13.5px;line-height:1.6;color:#3D423C">Every passenger needs their own name, Roll Number and phone number — the boarding pass is issued per person.</p>
 
     <div style="margin:24px 0 0;display:flex;flex-direction:column;gap:10px">
       <sc-for list="{{ pax }}" as="p" hint-placeholder-count="2">
@@ -338,10 +338,10 @@
                 </sc-if>
               </label>
               <label style="display:block">
-                <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
-                <input type="text" value="{{ p.sid }}" onChange="{{ p.onSid }}" onBlur="{{ p.onBlur }}" placeholder="Your university ID" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid {{ p.sidBd }};border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
+                <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number (required)</span>
+                <input type="text" value="{{ p.sid }}" required aria-required="true" onChange="{{ p.onSid }}" onBlur="{{ p.onBlur }}" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="25WU0101168" style="text-transform:uppercase;width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid {{ p.sidBd }};border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
                 <sc-if value="{{ p.sidErr }}" hint-placeholder-val="{{ false }}">
-                  <span style="display:block;margin-top:6px;font-size:12px;color:#8A2F1C">Enter the student ID as printed on the card.</span>
+                  <span style="display:block;margin-top:6px;font-size:12px;color:#8A2F1C">{{ p.sidMsg }}</span>
                 </sc-if>
               </label>
               <label style="display:block">
@@ -426,7 +426,7 @@
               <input type="tel" id="booking-auth-phone" name="phone" value="{{ authPhone }}" onChange="{{ onAuthPhone }}" autocomplete="tel" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
             </label>
             <label style="display:block">
-              <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
+              <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number</span>
               <input type="text" id="booking-auth-student-id" name="studentId" value="{{ authStudentId }}" onChange="{{ onAuthStudentId }}" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
             </label>
           </sc-if>
@@ -448,7 +448,7 @@
     </sc-if>
 
     <div style="margin:20px 0 0;border-top:1px solid rgba(14,16,20,.16);padding-top:16px;font-size:12.5px;line-height:1.65;color:#4A4F49">
-      <p style="margin:0">Free cancellation until 24 hours before departure; nothing refundable inside 24 hours. Report at {{ pickupPoint }} by {{ reportTime }}. Arrival time is approximate.</p>
+      <p style="margin:0">To cancel, message us on WhatsApp: full refund until 24 hours before departure, nothing refundable inside 24 hours. Report at {{ pickupPoint }} by {{ reportTime }}. Arrival time is approximate.</p>
       <p style="margin:8px 0 0">Payment is taken in INR. Your booking is confirmed only once the payment is verified on our side — never from what the payment page shows you.</p>
     </div>
   </section>
@@ -652,7 +652,7 @@
       <a href="./DLT Dashboard.dc.html" style="display:flex;align-items:center;background:#0E1014;color:#F7F5F0;padding:13px 20px;border-radius:2px;font-size:13px;font-weight:600;min-height:44px;box-sizing:border-box">Open my dashboard</a>
       <button type="button" onClick="{{ restart }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:12px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Book another trip</button>
     </div>
-    <p style="margin:18px 0 0;font-size:12.5px;color:#4A4F49">Receipt, cancellation and refunds are in My Trips. Report at {{ pickupPoint }} by {{ reportTime }}.</p>
+    <p style="margin:18px 0 0;font-size:12.5px;color:#4A4F49">Your receipt and refunds are in My Trips. To cancel, message us on WhatsApp from there. Report at {{ pickupPoint }} by {{ reportTime }}.</p>
   </section>
   </sc-if>
 
@@ -1142,7 +1142,7 @@ class Component extends DCLogic {  state = {
   }));
 
   /* Most students book for themselves: the first seat starts with the signed-in
-     account's own name, student ID and phone, so nobody types their number
+     account's own name, Roll Number and phone, so nobody types their number
      twice. A seat with anything already entered is never overwritten. */
   toPassengers = () => {
     const me = DLT.auth.current();
@@ -1195,7 +1195,16 @@ class Component extends DCLogic {  state = {
     const p = this.state.pax[seat] || {};
     return { name: p.name || '', studentId: p.studentId || '', phone: p.phone || '', seatNumber: seat };
   }
-  validSeat(seat) { return DLT.bookings.validatePassenger(this.paxFor(seat)); }
+  validSeat(seat) {
+    const v = DLT.bookings.validatePassenger(this.paxFor(seat));
+    return v.studentId && this.rollRepeated(seat) ? Object.assign({}, v, { studentId: false }) : v;
+  }
+  /* A Roll Number belongs to one person, so two seats cannot share it. */
+  rollRepeated(seat) {
+    const clean = v => String(v || '').replace(/[\s-]/g, '').toUpperCase();
+    const roll = clean(this.paxFor(seat).studentId);
+    return !!roll && this.heldSeats().some(s => s.seatNumber !== seat && clean(this.paxFor(s.seatNumber).studentId) === roll);
+  }
   allValid() {
     const held = this.heldSeats();
     return held.length > 0 && held.every(s => {
@@ -1578,6 +1587,8 @@ class Component extends DCLogic {  state = {
         bd: done ? 'rgba(14,75,52,.34)' : 'rgba(14,16,20,.14)',
         stateLabel: done ? 'Complete' : 'Incomplete',
         stateFg: done ? '#0E4B34' : '#8A5A0E',
+        sidMsg: this.rollRepeated(seat) ? 'This Roll Number is already used for another seat. Enter this passenger\u2019s own.'
+          : 'Enter the Roll Number like 25WU0101168.',
         nameErr: show && !v.name, sidErr: show && !v.studentId, phoneErr: show && !v.phone,
         nameBd: show && !v.name ? '#A33A22' : 'rgba(14,16,20,.2)',
         sidBd: show && !v.studentId ? '#A33A22' : 'rgba(14,16,20,.2)',
@@ -1608,7 +1619,7 @@ class Component extends DCLogic {  state = {
     } else if (step === 'passengers') {
       primaryLabel = 'Review booking';
       primaryDisabled = false;
-      primaryHint = this.allValid() ? '' : 'Every passenger needs a name, student ID and phone.';
+      primaryHint = this.allValid() ? '' : 'Every passenger needs a name, their own Roll Number and a phone.';
       onPrimary = this.toReview;
     } else if (step === 'review') {
       if (st.reprice) {

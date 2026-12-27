@@ -96,7 +96,7 @@ async function truncateAll() {
 }
 
 const STUDENT = { name: 'Http Test', email: 'http-test@woxsen.edu.in',
-  password: 'correct-horse-battery', phone: '9876543210', studentId: 'WU500001' };
+  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0100001' };
 
 async function seedTrip() {
   const r = (await q(`INSERT INTO routes (code,origin,destination,duration_min)
@@ -165,7 +165,7 @@ describe('HTTP integration — real Express, real middleware, real fetch', () =>
       assert.equal(hold.status, 200, JSON.stringify(hold.body));
 
       const created = await call(jar, 'POST', '/api/bookings',
-        { tripId, passengers: [{ seatNumber: '1A', name: 'Http Test', studentId: 'WU500001' }], contactPhone: STUDENT.phone },
+        { tripId, passengers: [{ seatNumber: '1A', name: 'Http Test', studentId: '25WU0100001' }], contactPhone: STUDENT.phone },
         { 'idempotency-key': 'http-test-key-1' });
       assert.equal(created.status, 201, JSON.stringify(created.body));
       assert.equal(created.body.booking.status, 'PAYMENT_PENDING');
@@ -199,7 +199,7 @@ describe('HTTP integration — real Express, real middleware, real fetch', () =>
       const tripId = await seedTrip();
       const noJar = new Jar();
       const res = await call(noJar, 'POST', '/api/bookings',
-        { tripId, passengers: [{ seatNumber: '1A', name: 'X', studentId: 'WU1' }], contactPhone: '9876543210' });
+        { tripId, passengers: [{ seatNumber: '1A', name: 'X', studentId: '25WU0100001' }], contactPhone: '9876543210' });
       /* guest checkout is allowed by design (F-08), so this must not be 401 —
        * but it must also not silently succeed as someone else's session. The
        * real assertion is that no cookie means no identity is assumed. */

@@ -86,8 +86,8 @@
           <input type="tel" id="signup-phone" name="phone" value="{{ phone }}" onChange="{{ onPhone }}" autocomplete="tel" placeholder="10-digit mobile" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
         </label>
         <label style="display:block">
-          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID</span>
-          <input type="text" id="signup-student-id" name="studentId" value="{{ studentId }}" onChange="{{ onStudentId }}" placeholder="As printed on your card" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number</span>
+          <input type="text" id="signup-student-id" name="studentId" value="{{ studentId }}" onChange="{{ onStudentId }}" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="25WU0101168" style="text-transform:uppercase;width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
         </label>
       </sc-if>
       <label style="display:block">
@@ -141,7 +141,7 @@
 
   <section aria-labelledby="p1" style="margin:26px 0 0;border:1px solid rgba(14,16,20,.14);background:#FFFFFF;padding:clamp(20px,3vw,28px)">
     <h2 id="p1" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Your details</h2>
-    <p style="margin:8px 0 0;max-width:56ch;font-size:13px;line-height:1.6;color:#3D423C">Name, phone and emergency contact are yours to change. Your student ID is identity information — a change goes to operations for review rather than taking effect straight away.</p>
+    <p style="margin:8px 0 0;max-width:56ch;font-size:13px;line-height:1.6;color:#3D423C">Name, phone and emergency contact are yours to change. Your Roll Number is identity information — a change goes to operations for review rather than taking effect straight away.</p>
     <div data-mobile-form style="margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 16px">
       <label style="display:block">
         <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Full name</span>
@@ -156,8 +156,8 @@
         <div style="padding:12px 0;font-size:14px;font-weight:600">{{ email }} <span style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:{{ verifiedFg }}">· {{ verifiedLabel }}</span></div>
       </div>
       <label style="display:block">
-        <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Student ID (protected)</span>
-        <input type="text" value="{{ fStudentId }}" onChange="{{ onFStudentId }}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(184,115,10,.4);border-radius:2px;background:#FFFDF6;font-size:14px;font-variant-numeric:tabular-nums" />
+        <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number (protected)</span>
+        <input type="text" value="{{ fStudentId }}" onChange="{{ onFStudentId }}" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="25WU0101168" style="text-transform:uppercase;width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(184,115,10,.4);border-radius:2px;background:#FFFDF6;font-size:14px;font-variant-numeric:tabular-nums" />
       </label>
     </div>
 
@@ -375,13 +375,13 @@ class Component extends DCLogic {
       const ec = (st.ecName || st.ecPhone)
         ? { name: st.ecName, phone: st.ecPhone, relation: st.ecRelation || null } : null;
       const me = DLT.auth.current();
-      const newId = st.fStudentId.trim();
-      const idRequestFiled = !!newId && newId !== (me.studentId || '');
+      const newId = st.fStudentId.trim().toUpperCase();
+      const idRequestFiled = !!newId && newId !== (me.studentId || '').toUpperCase();
       await DLT.auth.updateProfile({ name: st.fName, phone: st.fPhone, emergencyContact: ec });
       if (idRequestFiled) await DLT.auth.requestStudentIdChange(newId, null);
       await this._load();
       this.setState({ busy: false, error: null, message: idRequestFiled
-        ? 'Saved. Your student ID change has gone to operations for review — the old ID stays active until they approve it.'
+        ? 'Saved. Your Roll Number change has gone to operations for review — the old one stays active until they approve it.'
         : 'Saved.' });
     } catch (e) { this.fail(e); }
   };

@@ -128,7 +128,7 @@
       <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:#5FAE86">Next trip · {{ countdown }}</div>
       <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#A9AFA6">{{ upcomingCode }}</div>
     </div>
-    <h2 id="next-h" style="margin:14px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.8vw,34px);line-height:1.03;letter-spacing:-.02em">Woxsen → Miyapur</h2>
+    <h2 id="next-h" style="margin:14px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.8vw,34px);line-height:1.03;letter-spacing:-.02em">{{ nextRoute }}</h2>
     <dl style="margin:22px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:0 18px;font-variant-numeric:tabular-nums">
       <sc-for list="{{ upcomingFacts }}" as="f" hint-placeholder-count="4">
         <div style="border-top:1px solid rgba(247,245,240,.22);padding-top:10px">
@@ -139,7 +139,7 @@
     </dl>
     <div style="margin:24px 0 0;display:flex;flex-wrap:wrap;gap:10px">
       <button type="button" onClick="{{ openUpcomingPass }}" style="background:#F7F5F0;color:#0E1014;border:0;padding:14px 20px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">{{ passCta }}</button>
-      <button type="button" onClick="{{ openUpcomingCancel }}" style="background:none;color:#F7F5F0;border:1px solid rgba(247,245,240,.4);padding:13px 19px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Cancel booking</button>
+      <a data-cancel-whatsapp href="{{ cancelHref }}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;box-sizing:border-box;color:#F7F5F0;border:1px solid rgba(247,245,240,.4);padding:13px 19px;border-radius:2px;font-size:13.5px;font-weight:600;min-height:44px">Cancel on WhatsApp</a>
       <button type="button" onClick="{{ openUpcomingReceipt }}" style="background:none;color:#F7F5F0;border:0;padding:13px 8px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px;border-bottom:1px solid rgba(247,245,240,.4)">Receipt</button>
     </div>
     <p style="margin:16px 0 0;font-size:12.5px;color:#C3C8BE">{{ cancelNote }}</p>
@@ -151,19 +151,6 @@
     <h2 style="margin:0;font-stretch:125%;font-weight:700;font-size:24px;letter-spacing:-.015em">{{ noUpcomingHeading }}</h2>
     <p style="margin:10px 0 0;max-width:44ch;font-size:13.5px;line-height:1.6;color:#3D423C">{{ emptyBlurb }}</p>
     <a href="./DLT Booking.dc.html" style="display:inline-flex;align-items:center;margin:20px 0 0;background:#0E1014;color:#F7F5F0;padding:14px 20px;border-radius:2px;font-size:13.5px;font-weight:600;min-height:48px;box-sizing:border-box">Book a seat</a>
-  </section>
-  </sc-if>
-
-  <!-- CANCEL -->
-  <sc-if value="{{ cancelOpen }}" hint-placeholder-val="{{ false }}">
-  <section role="dialog" aria-label="Cancel booking" style="margin:14px 0 0;border:1px solid rgba(14,16,20,.16);background:#FFFFFF;padding:22px 24px;animation:dltRise .28s ease">
-    <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:{{ quoteFg }}">Cancel · refund preview</div>
-    <h3 style="margin:12px 0 0;font-size:19px;font-weight:600;letter-spacing:-.01em">{{ quoteTitle }}</h3>
-    <p style="margin:9px 0 0;max-width:56ch;font-size:13px;line-height:1.6;color:#3D423C">{{ quoteReason }}</p>
-    <div style="margin:18px 0 0;display:flex;flex-wrap:wrap;gap:10px">
-      <button type="button" onClick="{{ confirmCancel }}" disabled="{{ cancelDisabled }}" style="background:{{ cancelBg }};color:{{ cancelFg }};border:0;padding:13px 19px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ cancelCta }}</button>
-      <button type="button" onClick="{{ closeCancel }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:12px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">Keep my booking</button>
-    </div>
   </section>
   </sc-if>
 
@@ -207,7 +194,7 @@
             <div style="margin-top:6px;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560">{{ r.date }}</div>
           </div>
           <div>
-            <div style="font-size:14px;font-weight:600">Woxsen → Miyapur</div>
+            <div style="font-size:14px;font-weight:600">{{ r.route }}</div>
             <div style="margin-top:4px;font-size:12.5px;color:#4A4F49;font-variant-numeric:tabular-nums">{{ r.meta }}</div>
           </div>
           <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:{{ r.statusFg }}">{{ r.status }}</div>
@@ -310,6 +297,9 @@
       </dl>
 
       <p data-m="noprint" style="margin:12px 0 0;font-size:11.5px;line-height:1.5;color:#5F6560">{{ passNote }}</p>
+      <sc-if value="{{ canAskCancel }}" hint-placeholder-val="{{ false }}">
+        <a data-m="noprint" data-cancel-whatsapp href="{{ passCancelHref }}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;margin:6px 0 0;min-height:44px;font-size:13px;font-weight:600;color:#8A2F1C">Cancel this booking on WhatsApp</a>
+      </sc-if>
     </div>
   </div>
   </sc-if>
@@ -361,20 +351,31 @@
  * booking state the server does not already hold.
  *
  * Deferred, and therefore deliberately absent rather than faked:
- *   · partial passenger cancellation — the server cancels whole bookings only
+ *   · cancelling a paid ticket — support does that, asked on WhatsApp
  *   · ratings — there is no reviews endpoint
  *   · pickup point — no column holds one
  */
+/* Which way this trip runs. Both directions are sold. */
+const routeOf = t => t && t.origin && t.destination
+  ? DLT.fmt.place(t.origin) + ' → ' + DLT.fmt.place(t.destination) : 'Woxsen → Miyapur';
+
+/* The seats a booking still holds. Support can cancel one seat of a booking; a
+   fully cancelled booking keeps listing its seats for the record. */
+const travelling = b => {
+  const all = b.passengers || [], live = all.filter(p => p.boardingStatus !== 'CANCELLED');
+  return live.length ? live : all;
+};
+
 class Component extends DCLogic {
   state = {
     /* session + lifecycle */
     ready: false, loading: false, offline: false, authRequired: false,
     /* server state, filled only by _load() */
     data: { bookings: [], openTrips: [], waitlist: [], waitTrip: null,
-            passes: [], passesBookingId: null, quote: null, quoteBookingId: null },
+            passes: [], passesBookingId: null },
     /* presentation only */
     tick: 0, filter: 'Upcoming', paxIndex: 0, passOpen: true,
-    activeBookingId: null, cancelOpen: false, receiptOpen: false,
+    activeBookingId: null, receiptOpen: false,
     busy: false, notice: null, error: null, passesLoading: false, passesError: null,
   };
 
@@ -440,7 +441,6 @@ class Component extends DCLogic {
 
       this.setState({ data: data, loading: false, offline: false }, () => {
         this._loadPasses();
-        if (this.state.cancelOpen) this._loadQuote();
       });
     } catch (e) {
       this.setState({ loading: false });
@@ -475,10 +475,8 @@ class Component extends DCLogic {
 
   selectBooking = (id, receipt = false) => {
     this._passRequest = (this._passRequest || 0) + 1;
-    this._quoteRequest = (this._quoteRequest || 0) + 1;
-    this.setState(s => ({ data: { ...s.data, quote: null, quoteBookingId: null } }));
     this.setState({ activeBookingId: id, paxIndex: 0, passOpen: !receipt,
-      receiptOpen: receipt, cancelOpen: false }, () => {
+      receiptOpen: receipt }, () => {
       this._loadPasses().then(() => {
         if (receipt)
           this._receiptPanel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -487,21 +485,6 @@ class Component extends DCLogic {
       });
     });
   };
-
-  /** The refund preview, quoted by the server. The browser never computes it. */
-  async _loadQuote() {
-    const request = this._quoteRequest = (this._quoteRequest || 0) + 1;
-    const b = this._activeBooking();
-    this.setState(s => ({ data: { ...s.data, quote: null, quoteBookingId: null } }));
-    if (!b) return;
-    try {
-      const quote = await DLT.bookings.cancellationQuote(b.id);
-      if (request !== this._quoteRequest || this._activeBooking()?.id !== b.id) return;
-      this.setState(s => ({ data: { ...s.data, quote, quoteBookingId: b.id } }));
-    } catch (e) {
-      if (request === this._quoteRequest) this.fail(e);
-    }
-  }
 
   fail(e) {
     if (!e) return this.setState({ busy: false });
@@ -594,7 +577,7 @@ class Component extends DCLogic {
     const value = (t, x, y, size) => { g.fillStyle = '#0E1014'; g.font = '600 ' + (size || 24) + 'px Archivo, sans-serif'; g.fillText(String(t), x, y); };
 
     label('PASSENGER', 44, 150); value(p.name, 44, 184, 30);
-    label('STUDENT ID', 44, 224); value(p.studentId, 44, 252, 22);
+    label('ROLL NUMBER', 44, 224); value(p.studentId, 44, 252, 22);
     g.textAlign = 'right';
     label('SEAT REF', W - 44, 150);
     g.fillStyle = '#0E1014'; g.font = '700 52px Archivo, sans-serif'; g.fillText(p.seatNumber, W - 44, 196);
@@ -649,34 +632,6 @@ class Component extends DCLogic {
     } catch (e) { this.fail(e); }
     finally { this._ticketDownloadInFlight = false; }
   };
-
-  /* Whole-booking cancellation: the only shape the server supports. Partial
-     passenger cancellation is not implemented server-side, so it is not offered
-     here — the UI must not imply an operation the backend cannot perform. */
-  confirmCancel = async () => {
-    const b = this._activeBooking();
-    if (!b || this._cancelInFlight || this.state.data.quoteBookingId !== b.id) return;
-    this._cancelInFlight = true;
-    this.setState({ busy: true, error: null });
-    try {
-      const res = await DLT.bookings.cancel(b.id, 'Student cancellation');
-      await this._load({ quiet: true });
-      this.setState({
-        cancelOpen: false, busy: false, error: null,
-        notice: res.refundAmount > 0
-          ? 'Cancelled. ₹' + res.refundAmount + ' is refunding to the original payment method — it shows as Refund pending until the acquirer settles it, normally 3 to 5 working days.'
-          : 'Cancelled. Inside 24 hours the fare is not refundable, so no refund was raised. The seat has been released.',
-      });
-    } catch (e) { this.fail(e); }
-    finally { this._cancelInFlight = false; }
-  };
-
-  openCancelFor = (id) => {
-    if (!id) return;
-    this.setState({ activeBookingId: id, cancelOpen: true, receiptOpen: false,
-      notice: null, error: null }, () => { this._loadPasses(); this._loadQuote(); });
-  };
-  openCancel = () => this.openCancelFor(this._activeBooking()?.id);
 
   /* ------------------------------------------------------------ render
    *
@@ -748,7 +703,7 @@ class Component extends DCLogic {
 
     const pending = all.filter(b => b.status === 'PAYMENT_PENDING' || b.status === 'BOOKING_PROCESSING')[0];
     const helds = all.filter(b => b.status === 'PAYMENT_HELD')[0];
-    const dltCancelled = all.filter(b => b.status === 'CANCELLED_BY_DLT' && b.trip &&
+    const dltCancelled = all.filter(b => b.status === 'CANCELLED_BY_DLT' && b.trip && b.trip.status === 'CANCELLED' &&
       new Date(b.trip.departureAt).getTime() > now - 7 * 86400000)[0];
 
     if (pending) banners.push({
@@ -789,12 +744,11 @@ class Component extends DCLogic {
         : b.status === 'PAYMENT_PENDING' ? 'Payment pending'
         : b.status === 'PAYMENT_HELD' ? 'Payment held'
         : b.status === 'BOOKING_PROCESSING' ? 'Processing'
-        : b.status === 'CANCELLED_BY_DLT' ? (refunded ? 'Refunded ₹' + refunds[0].amount : 'Refund pending')
-        : b.status === 'CANCELLED_BY_STUDENT' ? (refunded ? 'Refunded ₹' + refunds[0].amount : refundPending ? 'Refund pending' : 'Cancelled')
+        : b.status === 'CANCELLED_BY_DLT' || b.status === 'CANCELLED_BY_STUDENT' ? (refunded ? 'Refunded ₹' + refunds[0].amount : refundPending ? 'Refund pending' : 'Cancelled')
         : bucket === 'Completed' ? 'Completed' : b.status;
       const boarded = (b.passengers || []).filter(p => p.boardingStatus === 'BOARDED');
       const meta = [
-        'Seats ' + (b.passengers || []).map(p => p.seatNumber).join(', '),
+        'Seats ' + travelling(b).map(p => p.seatNumber).join(', '),
         b.code,
         boarded.length && boarded[0].boardedAt ? 'boarded ' + DLT.fmt.time(boarded[0].boardedAt)
           : bucket === 'Completed' ? 'not boarded' : null,
@@ -805,7 +759,7 @@ class Component extends DCLogic {
       const primary = action === 'Boarding pass';
       return {
         time: DLT.fmt.time(b.trip.departureAt), date: DLT.fmt.date(b.trip.departureAt),
-        meta, status,
+        meta, status, route: routeOf(b.trip),
         statusFg: /pending|held|processing/i.test(status) ? '#8A5A0E'
           : /cancel|refund/i.test(status) ? '#5F6560' : '#0E4B34',
         action,
@@ -821,6 +775,7 @@ class Component extends DCLogic {
     /* ---- passes ---- */
     const tripFinished = this._isCompleted(active);
     const passes = this._passes();
+    const validPasses = passes.filter(p => p.passStatus === 'VALID').length;
     const idx = Math.min(st.paxIndex, Math.max(0, passes.length - 1));
     const p = passes[idx] || null;
     const passable = !!active && !tripFinished && passes.length > 0;
@@ -854,8 +809,6 @@ class Component extends DCLogic {
       };
     }
 
-    const quote = st.cancelOpen && active && st.data.quoteBookingId === active.id ? st.data.quote : null;
-
     return {
       signedIn: true, signedOut: false,
       initials: me.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
@@ -866,7 +819,7 @@ class Component extends DCLogic {
       })(),
       headline: upcoming
         ? (upcoming.status === 'CONFIRMED'
-          ? (upcoming.passengers || []).length + ((upcoming.passengers || []).length === 1 ? ' seat' : ' seats') + ' on the ' +
+          ? travelling(upcoming).length + (travelling(upcoming).length === 1 ? ' seat' : ' seats') + ' on the ' +
             DLT.fmt.relativeDay(upcoming.trip.departureAt) + ' ' + DLT.fmt.time(upcoming.trip.departureAt) + ' departure. Passes are ready.'
           : 'We are confirming a payment. Nothing else for you to do.')
         : counts.Completed > 0
@@ -881,7 +834,7 @@ class Component extends DCLogic {
       hasUpcoming: !!upcoming, noUpcoming: !upcoming,
       noUpcomingHeading: counts.Completed > 0 ? 'No upcoming trip booked' : 'Nothing booked yet',
       emptyBlurb: openTrips.length
-        ? openTrips.length + ' departures are open on Woxsen → Miyapur at ₹' + (DLT.fare.split(openTrips[0].price)?.base ?? '—') + ' a seat (excluding tax). Your details are saved, so booking takes about a minute.'
+        ? openTrips.length + ' departures are open between Woxsen and Miyapur at ₹' + (DLT.fare.split(openTrips[0].price)?.base ?? '—') + ' a seat (excluding tax). Your details are saved, so booking takes about a minute.'
         : 'No departures are open yet. Ask to be notified and we will message you when bookings open.',
       upcomingCode: upcoming ? upcoming.code : '',
       countdown: upcoming ? DLT.fmt.relativeDay(upcoming.trip.departureAt) : '',
@@ -889,40 +842,28 @@ class Component extends DCLogic {
       upcomingFacts: upcoming ? [
         { k: 'Departs', v: DLT.fmt.when(upcoming.trip.departureAt) },
         { k: 'Report by', v: DLT.fmt.time(upcoming.trip.reportingAt) },
-        { k: 'Seats', v: (upcoming.passengers || []).map(x => x.seatNumber).join(', ') },
+        { k: 'Seats', v: travelling(upcoming).map(x => x.seatNumber).join(', ') },
         { k: 'Booking', v: upcoming.code },
       ] : [],
       passCta: passes.length > 1 ? 'View boarding passes' : 'View boarding pass',
       cancelNote: upcoming ? (function () {
         const cut = new Date(upcoming.trip.departureAt).getTime() - 24 * 3600000;
         return Date.now() < cut
-          ? 'Free cancellation until ' + DLT.fmt.dateTime(cut) + '. After that the fare is non-refundable.'
-          : 'Inside 24 hours of departure, so the fare is no longer refundable.';
+          ? 'To cancel, send us the ready-typed WhatsApp message before ' + DLT.fmt.dateTime(cut) + ' for a full refund. After that the fare is non-refundable.'
+          : 'To cancel, send us the ready-typed WhatsApp message. It is inside 24 hours of departure, so the fare is no longer refundable.';
       })() : '',
 
       openPass: () => active && this.selectBooking(active.id),
       openUpcomingPass: () => upcoming && this.selectBooking(upcoming.id),
-      openCancel: this.openCancel,
-      openUpcomingCancel: () => this.openCancelFor(upcoming?.id),
+      nextRoute: routeOf(upcoming && upcoming.trip),
+      cancelHref: upcoming ? DLT.support.whatsappUrl(DLT.support.cancelMessage(upcoming, me.name)) : '',
+      canAskCancel: !!active && active.status === 'CONFIRMED' && !tripFinished,
+      passCancelHref: active ? DLT.support.whatsappUrl(DLT.support.cancelMessage(active, me.name)) : '',
       openUpcomingReceipt: () => upcoming && this.selectBooking(upcoming.id, true),
-      closeCancel: () => this.setState({ cancelOpen: false }),
-      cancelOpen: st.cancelOpen && !!active,
-      quoteTitle: quote ? (quote.amount > 0 ? 'You’d get ₹' + quote.amount + ' back' : 'No refund is due') : 'Checking the refund…',
-      quoteReason: quote
-        ? ((quote.reason ? quote.reason + ' ' : '') + 'Cancelling ends the booking and releases every seat on it.')
-        : 'Asking the server what this cancellation would refund.',
-      quoteFg: quote && quote.amount > 0 ? '#0E4B34' : '#8A5A0E',
-      cancelCta: quote
-        ? 'Cancel the booking' + (quote.amount > 0 ? ' · ₹' + quote.amount + ' refund' : ' · no refund')
-        : 'Cancel',
-      cancelDisabled: !quote || st.busy,
-      cancelBg: '#0E1014', cancelFg: '#F7F5F0',
-      confirmCancel: this.confirmCancel,
-
       receiptOpen: st.receiptOpen && !!receipt,
       receiptPanelRef: el => { this._receiptPanel = el; },
       closeReceipt: () => this.setState({ receiptOpen: false }),
-      openReceipt: () => this.setState({ receiptOpen: true, cancelOpen: false }),
+      openReceipt: () => this.setState({ receiptOpen: true }),
       receiptCode: receipt ? receipt.bookingCode : '',
       receiptRows: receipt ? [
         { k: 'Booking', v: receipt.bookingCode, fg: '#0E1014' },
@@ -967,7 +908,7 @@ class Component extends DCLogic {
       passCount: showCompleted
         ? (active.trip.status === 'DEPARTED' ? 'Departed · ' : 'Completed · ') + DLT.fmt.date(active.trip.departureAt)
         : passes.length
-        ? passes.length + (passes.length === 1 ? ' pass' : ' passes') + ' · ' + DLT.fmt.date(passes[0].departureAt)
+        ? validPasses + (validPasses === 1 ? ' pass' : ' passes') + ' · ' + DLT.fmt.date(passes[0].departureAt)
         : 'No passes yet',
 
       hasPassBookings: passBookingOptions.length > 0,

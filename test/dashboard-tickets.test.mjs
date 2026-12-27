@@ -66,24 +66,29 @@ test('ticket loading errors remain visible and can be retried',async()=>{
   assert.equal(p._passes().length,2);
 });
 
-test('an old cancellation quote cannot move to another selected booking',async()=>{
- const pending={};
- // The same booking context is shared by ticket, receipt and cancellation views.
- const source=readFileSync(new URL('../DLT Dashboard.dc.html',import.meta.url),'utf8').match(/<script[^>]*data-dc-script[^>]*>([\s\S]*?)<\/script>/)[1];
- class Logic{setState(update,done){Object.assign(this.state,typeof update==='function'?update(this.state):update);done?.();}}
- const api={...DLT,auth:{current:()=>({name:'Same Student',role:'STUDENT'})},bookings:{cancellationQuote:id=>new Promise(r=>pending[id]=r)}};
- const Page=new Function('DCLogic','DLT','window',source+'\nreturn Component;')(Logic,api,{DLT:api});
- const view=new Page();Object.assign(view.state,{ready:true,activeBookingId:'first',cancelOpen:true});view.state.data.bookings=bookings;
- const a=view._loadQuote();view.state.activeBookingId='second';const b=view._loadQuote();
- pending.second({amount:640});await b;pending.first({amount:320});await a;
- assert.equal(view.state.data.quote.amount,640);
-});
-
-test('the next-trip receipt and cancel controls target that trip even after viewing another booking',async()=>{
+test('passengers cannot cancel here: they get a ready-typed WhatsApp message for the right booking',async()=>{
  const p=page(async id=>passesFor(id));p.state.activeBookingId='second';
  p.renderVals().openUpcomingReceipt();await settle();assert.equal(p._activeBooking().id,'first');
- p.state.activeBookingId='second';p._loadQuote=async()=>{};
- p.renderVals().openUpcomingCancel();assert.equal(p._activeBooking().id,'first');
+ p.state.activeBookingId='second';
+ const v=p.renderVals(),next=new URL(v.cancelHref),open=new URL(v.passCancelHref);
+ assert.equal(next.origin+next.pathname,'https://wa.me/919441583932');
+ assert.match(next.searchParams.get('text'),/cancel my booking[\s\S]*Booking ID: DLT-1\nName: Same Student\nTrip: .*\nSeats: 2A, 2B/);
+ assert.match(open.searchParams.get('text'),/Booking ID: DLT-2/);
+ assert.doesNotMatch(next.searchParams.get('text'),/SAME001/,'no student ID in the message');
+ assert.equal(v.confirmCancel,undefined);assert.equal(v.openUpcomingCancel,undefined);
+ const html=readFileSync(new URL('../DLT Dashboard.dc.html',import.meta.url),'utf8');
+ assert.doesNotMatch(html,/bookings\.cancel\(/);
+});
+
+test('one cancelled seat drops out of the trip and the message; a request cancellation is not called a cancelled trip',()=>{
+ const p=page(async id=>passesFor(id));
+ p.state.data.bookings=[{...bookings[0],passengers:bookings[0].passengers.map((x,i)=>({...x,boardingStatus:i?'CANCELLED':'NOT_BOARDED'}))},
+  {...bookings[1],status:'CANCELLED_BY_DLT'}];
+ const v=p.renderVals();
+ assert.match(v.headline,/^1 seat on/);
+ assert.match(new URL(v.cancelHref).searchParams.get('text'),/Seats: 2A\n/);
+ assert.ok(!v.banners.some(b=>/Trip cancelled/.test(b.kicker)));
+ p.state.filter='Cancelled';assert.equal(p.renderVals().rows[0].status,'Cancelled');
 });
 
 test('the next trip follows departure time rather than newest booking order',()=>{
@@ -182,4 +187,12 @@ test('a trip still running (not ended) keeps its boarding pass',async()=>{
  await p._loadPasses();
  assert.deepEqual(calls,[bookings[0].id]);
  assert.equal(p.renderVals().passCompleted,false);
+});
+
+test('a return trip shows its own direction, on screen and in the message',()=>{
+ const p=page(async id=>passesFor(id));
+ p.state.data.bookings=[{...bookings[0],trip:{...trip,origin:'Miyapur Metro',destination:'Woxsen University'}}];
+ const v=p.renderVals();
+ assert.equal(v.nextRoute,'Miyapur → Woxsen');assert.equal(v.rows[0].route,'Miyapur → Woxsen');
+ assert.match(new URL(v.cancelHref).searchParams.get('text'),/Trip: Miyapur to Woxsen, /);
 });

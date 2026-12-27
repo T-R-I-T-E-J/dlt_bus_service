@@ -24,7 +24,7 @@ import { outbox } from '../src/integrations/email/index.ts';   // test transport
 import { resetTables } from './_reset.ts';
 
 const STUDENT = { name: 'Aarav Menon', email: 'aarav@woxsen.edu.in',
-  password: 'correct-horse-battery', phone: '9876543210', studentId: 'WU204118' };
+  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0104118' };
 
 async function truncateAll() {
   /* routes/vehicles/trips/trip_seats too: a prior test file leaves a vehicle
@@ -54,7 +54,7 @@ describe('authentication', () => {
       assert.equal(u.email, 'aarav@woxsen.edu.in');
       assert.equal(u.role, 'STUDENT');
       assert.equal(u.emailVerified, false);
-      assert.equal(u.studentId, 'WU204118');
+      assert.equal(u.studentId, '25WU0104118');
       const { rows } = await query('SELECT count(*)::int n FROM sessions');
       assert.equal(rows[0].n, 0, 'signup must not sign anybody in');
     });
@@ -69,7 +69,7 @@ describe('authentication', () => {
 
     test('two accounts differ in hash even with the same password (per-user salt)', async () => {
       await auth.signUp(STUDENT, {});
-      await auth.signUp({ ...STUDENT, email: 'diya@woxsen.edu.in', studentId: 'WU204119' }, {});
+      await auth.signUp({ ...STUDENT, email: 'diya@woxsen.edu.in', studentId: '25WU0104119' }, {});
       const { rows } = await query('SELECT password_hash FROM user_credentials');
       assert.notEqual(rows[0].password_hash, rows[1].password_hash);
     });
@@ -395,7 +395,7 @@ describe('authentication', () => {
 
     test('signup with a valid studentId still works exactly as before', async () => {
       const u = await auth.signUp(STUDENT, {});
-      assert.equal(u.studentId, 'WU204118');
+      assert.equal(u.studentId, '25WU0104118');
     });
 
     test('two accounts still cannot share one real studentId', async () => {
@@ -403,7 +403,7 @@ describe('authentication', () => {
       await rejectsWith(
         auth.signUp({ ...STUDENT, email: 'diya@woxsen.edu.in' }, {}),
         'CONFLICT',
-        /student ID/);
+        /Roll Number/);
     });
   });
 
@@ -436,7 +436,7 @@ describe('authentication', () => {
     test('never touches studentId — that is requestStudentIdChange\'s job, not this one', async () => {
       const u = await auth.updateProfile(userId,
         { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null }, { userId });
-      assert.equal(u.studentId, 'WU204118', 'updateProfile must be a no-op on the protected field');
+      assert.equal(u.studentId, '25WU0104118', 'updateProfile must be a no-op on the protected field');
     });
 
     test('validates the same rules signup does', async () => {
@@ -463,10 +463,10 @@ describe('authentication', () => {
     const ops = () => ({ userId: opsId, role: 'OPS_ADMIN' });
 
     test('files a student ID change request without changing the ID yet', async () => {
-      const r = await auth.requestStudentIdChange(userId, 'WU999999', 'lost my card', { userId });
+      const r = await auth.requestStudentIdChange(userId, '25WU0109999', 'lost my card', { userId });
       assert.deepEqual(r, { requested: true });
       const me = await auth.currentUser(userId);
-      assert.equal(me!.studentId, 'WU204118', 'the old ID stays active until operations approves');
+      assert.equal(me!.studentId, '25WU0104118', 'the old ID stays active until operations approves');
       const mine = await auth.myPendingRequests(userId);
       assert.equal(mine.length, 1);
       assert.equal(mine[0].kind, 'STUDENT_ID_CHANGE');
@@ -477,18 +477,18 @@ describe('authentication', () => {
     });
 
     test('F-15 — a second open student ID change request is refused, not silently queued', async () => {
-      await auth.requestStudentIdChange(userId, 'WU999999', null, { userId });
-      await rejectsWith(auth.requestStudentIdChange(userId, 'WU888888', null, { userId }),
-        'CONFLICT', /already have a student ID change request/);
+      await auth.requestStudentIdChange(userId, '25WU0109999', null, { userId });
+      await rejectsWith(auth.requestStudentIdChange(userId, '25WU0108888', null, { userId }),
+        'CONFLICT', /already have a Roll Number change request/);
     });
 
     test('operations approving the request is what actually changes the ID (existing admin.ts path)', async () => {
-      await auth.requestStudentIdChange(userId, 'WU999999', null, { userId });
+      await auth.requestStudentIdChange(userId, '25WU0109999', null, { userId });
       const { rows: [row] } = await query(
         `SELECT id FROM notification_requests WHERE user_id=$1 AND kind='STUDENT_ID_CHANGE'`, [userId]);
       await admin.decideRequest(row.id, 'approve', 'verified new ID card', ops());
       const me = await auth.currentUser(userId);
-      assert.equal(me!.studentId, 'WU999999');
+      assert.equal(me!.studentId, '25WU0109999');
     });
 
     test('files a deletion request', async () => {
@@ -505,14 +505,14 @@ describe('authentication', () => {
     });
 
     test('a student ID change and a deletion request can both be open at once — different kinds', async () => {
-      await auth.requestStudentIdChange(userId, 'WU999999', null, { userId });
+      await auth.requestStudentIdChange(userId, '25WU0109999', null, { userId });
       await auth.requestAccountDeletion(userId, null, { userId });
       const mine = await auth.myPendingRequests(userId);
       assert.equal(mine.length, 2);
     });
 
     test('myPendingRequests never returns another student\'s request', async () => {
-      const other = (await auth.signUp({ ...STUDENT, email: 'diya@woxsen.edu.in', studentId: 'WU111111' }, {})).id;
+      const other = (await auth.signUp({ ...STUDENT, email: 'diya@woxsen.edu.in', studentId: '25WU0101111' }, {})).id;
       await auth.requestAccountDeletion(userId, null, { userId });
       const mineForOther = await auth.myPendingRequests(other);
       assert.equal(mineForOther.length, 0);

@@ -238,6 +238,23 @@ export default function bookingRoutes(provider: PaymentProvider) {
 
   /* ------------------------------------------------------------ admin money */
 
+  router.post('/admin/bookings/:id/cancel-seats',
+    requireAuth, requirePermission('booking.cancel'), jsonBody, async (req, res, next) => {
+    try {
+      const body = z.object({
+        passengerIds: z.array(UUID).min(1).max(20),
+        reason: z.string().trim().min(4).max(500),
+        resell: z.boolean(),
+        requestedInTime: z.boolean().default(false),
+      }).parse(req.body);
+      const out = await pay.cancelSeats(UUID.parse(req.params.id), body, actorOf(req) as any);
+      invalidatePublicTripCache();
+      void pay.dispatchPendingRefunds(provider)
+        .catch(e => console.error('[refunds] post-cancel dispatch skipped: %s', (e as Error).message));
+      res.json(out);
+    } catch (e) { next(e); }
+  });
+
   router.post('/admin/bookings/:id/override-refund',
     requireAuth, requirePermission('refund.override'), jsonBody, async (req, res, next) => {
     try {

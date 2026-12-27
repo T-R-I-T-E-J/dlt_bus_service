@@ -19,6 +19,7 @@ import type { PoolClient } from 'pg';
 import { tx, query } from '../db/index.ts';
 import { audit } from './audit.ts';
 import { AppError } from './errors.ts';
+import { rollNumber, ROLL_NUMBER_HELP } from './roll-number.ts';
 import { sendEmail } from '../integrations/email/index.ts';
 import { withPasswordWork } from './password-work.ts';
 import { MAX_SEATS_PER_BOOKING } from './seats.ts';
@@ -128,7 +129,8 @@ export interface SignupInput {
 export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<PublicUser> {
   validateSignup(input);
   const email = input.email.trim().toLowerCase();
-  const studentId = input.studentId?.trim() || null;
+  const studentId = input.studentId?.trim() ? rollNumber(input.studentId) : null;
+  if (input.studentId?.trim() && !studentId) throw new AppError('VALIDATION', ROLL_NUMBER_HELP);
   /* Refuse a taken email or student ID BEFORE the expensive Argon2 work, so a
    * flood of duplicate sign-ups costs a cheap indexed read each. The checks are
    * repeated inside the transaction (and backed by unique constraints), which
@@ -138,7 +140,7 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
             EXISTS (SELECT 1 FROM student_profiles WHERE $2::text IS NOT NULL AND upper(student_id) = upper($2)) AS sid`,
     [email, studentId]);
   if (taken.email) throw new AppError('CONFLICT', 'An account already exists for that email');
-  if (taken.sid) throw new AppError('CONFLICT', 'That student ID is already attached to an account');
+  if (taken.sid) throw new AppError('CONFLICT', 'That Roll Number is already attached to an account');
   const passwordHash = await hashPassword(input.password);
 
   return tx(async (c) => {
@@ -161,7 +163,7 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
       );
     } catch (e) {
       if (isUniqueViolation(e, 'student_profiles_student_id_key'))
-        throw new AppError('CONFLICT', 'That student ID is already attached to an account');
+        throw new AppError('CONFLICT', 'That Roll Number is already attached to an account');
       throw e;
     }
 
@@ -492,14 +494,11 @@ export async function updateProfile(userId: string, input: ProfileUpdate, actor:
  * reachable and is the one place "already pending" is decided.
  */
 
-const STUDENT_ID_RE = /^[A-Za-z0-9]{4,20}$/;
-
 export async function requestStudentIdChange(
   userId: string, requestedValue: string, reason: string | null, actor: { userId: string }
 ): Promise<{ requested: true }> {
-  const value = (requestedValue ?? '').trim();
-  if (!STUDENT_ID_RE.test(value))
-    throw new AppError('VALIDATION', 'Enter a valid student ID (4–20 letters or numbers)');
+  const value = rollNumber(requestedValue);
+  if (!value) throw new AppError('VALIDATION', ROLL_NUMBER_HELP);
   return tx(async (c) => {
     const { rows: [u] } = await c.query(
       'SELECT student_id FROM student_profiles WHERE user_id=$1', [userId]);
@@ -510,7 +509,7 @@ export async function requestStudentIdChange(
         [userId, value, u?.student_id ?? null, reason || null]);
     } catch (e: any) {
       if (e.code === '23505')
-        throw new AppError('CONFLICT', 'You already have a student ID change request pending review');
+        throw new AppError('CONFLICT', 'You already have a Roll Number change request pending review');
       throw e;
     }
     await audit(c, actor, 'request.filed', 'notification_request', userId, null, 'STUDENT_ID_CHANGE', reason || null);

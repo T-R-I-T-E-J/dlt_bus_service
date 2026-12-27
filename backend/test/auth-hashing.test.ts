@@ -23,9 +23,9 @@ test('a duplicate sign-up is refused without hashing the password', async t => {
 });
 
 test('a sign-up reusing a student ID is refused without hashing the password', async t => {
-  await auth.signUp({ ...input, studentId: 'WU2024017' }, { ip: '198.51.100.82' });
+  await auth.signUp({ ...input, studentId: '25WU0102017' }, { ip: '198.51.100.82' });
   const hashing = t.mock.method(argon2, 'hash', async () => { throw new Error('duplicate student ID reached the KDF'); });
-  await assert.rejects(auth.signUp({ ...input, email: 'other-hash@example.invalid', studentId: 'wu2024017' }, { ip: '198.51.100.82' }),
+  await assert.rejects(auth.signUp({ ...input, email: 'other-hash@example.invalid', studentId: '25wu0102017' }, { ip: '198.51.100.82' }),
     (e: any) => e.code === 'CONFLICT');
   assert.equal(hashing.mock.callCount(), 0);
 });

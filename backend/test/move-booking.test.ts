@@ -50,7 +50,7 @@ async function paidBooking(user: string, seats: string[], code: string) {
   for (const s of seats) await q('SELECT hold_seat($1,$2,$3::uuid,NULL)', [FROM, s, user]);
   const b = await pay.createBooking({
     tripId: FROM, holder: { userId: user }, contactPhone: '9876543210', idempotencyKey: `mv-${code}`,
-    passengers: seats.map((s, i) => ({ seatNumber: s, name: `Passenger ${i + 1}`, studentId: `WU00${i}` })),
+    passengers: seats.map((s, i) => ({ seatNumber: s, name: `Passenger ${i + 1}`, studentId: `25WU010000${i}` })),
   });
   const { rows: [p] } = await q(`INSERT INTO payments (booking_id,amount,status,provider,provider_order_id,provider_payment_id)
     VALUES ($1,$2,'SUCCESS','RAZORPAY',$3,$4) RETURNING *`, [b.id, b.totalAmount, 'order_' + code, 'pay_' + code]);

@@ -25,6 +25,8 @@ import { audit } from './audit.ts';
 import type { PaymentProvider, NormalizedEvent } from './payment-provider.ts';
 import { REPORTING_LEAD_MIN, MAX_SEATS_PER_BOOKING, tripEndedSql, type Holder } from './seats.ts';
 import { bookingFor, paymentFor, requireOperator, type AnyActor, type Actor } from './authz.ts';
+import { can } from './auth.ts';
+import { rollNumber, ROLL_NUMBER_HELP } from './roll-number.ts';
 import { createHash } from 'node:crypto';
 import { requireTripAction } from './trip-policy.ts';
 
@@ -94,7 +96,9 @@ export async function createBooking(input: {
   }));
 }
 
-function validatePassengers(pax: PassengerInput[], contactPhone: string) {
+/** `staffTravel`: a complimentary booking by Super Admin may carry an escort or
+ *  crew member, who has no Roll Number. Everyone else needs one. */
+function validatePassengers(pax: PassengerInput[], contactPhone: string, staffTravel = false) {
   if (!pax?.length) throw new AppError('VALIDATION', 'Add at least one passenger');
   if (pax.length > MAX_SEATS_PER_BOOKING)
     throw new AppError('VALIDATION', `Up to ${MAX_SEATS_PER_BOOKING} passengers in one booking`);
@@ -103,8 +107,13 @@ function validatePassengers(pax: PassengerInput[], contactPhone: string) {
   for (const p of pax) {
     if (!p.name || p.name.trim().length < 3)
       throw new AppError('VALIDATION', 'Enter a full name for every passenger');
-    if (!p.studentId || !/^[A-Za-z0-9]{4,20}$/.test(p.studentId))
-      throw new AppError('VALIDATION', 'Enter a valid student ID for every passenger');
+    const roll = rollNumber(p.studentId);
+    if (roll) p.studentId = roll;
+    else if (!staffTravel) throw new AppError('VALIDATION', `${ROLL_NUMBER_HELP}, for ${p.name.trim()}`);
+    else if (!/^[A-Za-z0-9]{4,20}$/.test(p.studentId ?? ''))
+      throw new AppError('VALIDATION', 'Enter a Roll Number or staff ID for every passenger');
+    if (pax.some((o) => o !== p && rollNumber(o.studentId) === roll && roll))
+      throw new AppError('VALIDATION', `Roll Number ${roll} is entered twice. Each passenger has their own.`);
   }
 }
 
@@ -866,6 +875,12 @@ export async function cancellationQuote(bookingId: string, actor: AnyActor) {
   };
 }
 
+/* A passenger may drop an unpaid booking. Once money has been received the
+ * ticket is cancelled by DLT support (they message us on WhatsApp), never by the
+ * passenger directly, whatever page or script the request came from. */
+export const CANCEL_VIA_SUPPORT =
+  'Paid tickets are cancelled by DLT support. Message us on WhatsApp with your booking ID.';
+
 export async function cancelBooking(bookingId: string, actor: Actor, reason?: string, unpaidOnly = false) {
   const actorId = actor.userId;
   return tx(async (c) => {
@@ -877,6 +892,11 @@ export async function cancelBooking(bookingId: string, actor: Actor, reason?: st
      * so the check and the mutation it guards are one transaction. */
     const b = await bookingFor(actor, bookingId,
       { permission: 'booking.cancel', forUpdate: true, client: c });
+    if (!unpaidOnly && !(await can(actor.role, 'booking.cancel'))) {
+      const { rows: [m] } = await c.query('SELECT received FROM booking_money WHERE booking_id=$1', [bookingId]);
+      if (!['PENDING', 'PAYMENT_PENDING', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_DLT'].includes(b.status) || m.received > 0)
+        throw new AppError('FORBIDDEN', CANCEL_VIA_SUPPORT);
+    }
     if (unpaidOnly) {
       const { rows: [received] } = await c.query(
         "SELECT EXISTS(SELECT 1 FROM payments WHERE booking_id=$1 AND status IN ('SUCCESS','NOT_APPLICABLE')) AS paid", [bookingId]);
@@ -900,6 +920,87 @@ export async function cancelBooking(bookingId: string, actor: Actor, reason?: st
 
     return { cancelled: true, refundAmount: refund?.amount ?? 0,
       seatsReleased: released.rows[0].n, refundId: refund?.id ?? null };
+  });
+}
+
+/** How a seat held back after a cancellation is labelled, so the booking can
+ *  find it again and offer to put it back on sale. */
+export const heldBackReason = (code: string) => `Cancelled · ${code}`;
+
+/** Operations cancels some or all seats of a confirmed booking on request.
+ *
+ *  - The refund follows the same 24-hour rule as everywhere else. `requestedInTime`
+ *    honours a passenger who messaged before the limit but was handled after it;
+ *    that is money outside the automatic rule, so it needs refund.override.
+ *  - `resell` true returns the seats to sale (waitlist first). False keeps them
+ *    off sale, blocked under this booking's code, until someone releases them. */
+export async function cancelSeats(bookingId: string, input: {
+  passengerIds: string[]; reason: string; resell: boolean; requestedInTime?: boolean;
+}, actor: Actor) {
+  await requireOperator(actor, 'booking.cancel');
+  if (!input.resell) await requireOperator(actor, 'seat.block');
+  if (input.requestedInTime) await requireOperator(actor, 'refund.override');
+  const why = (input.reason ?? '').trim();
+  if (why.length < 4) throw new AppError('VALIDATION', 'A reason is required to cancel seats');
+  const wanted = [...new Set(input.passengerIds)];
+  if (!wanted.length) throw new AppError('VALIDATION', 'Choose at least one seat to cancel');
+
+  return tx(async (c) => {
+    const { rows: [candidate] } = await c.query('SELECT trip_id FROM bookings WHERE id=$1', [bookingId]);
+    if (!candidate) throw new AppError('NOT_FOUND', 'Booking not found');
+    const trip: any = await requireTripAction(c, candidate.trip_id, 'cancel');
+    const b = await bookingFor(actor, bookingId, { permission: 'booking.cancel', forUpdate: true, client: c });
+    if (b.trip_id !== candidate.trip_id)
+      throw new AppError('CONFLICT', 'This booking was just moved to another trip. Refresh and try again.');
+    if (b.status !== 'CONFIRMED')
+      throw new AppError('CONFLICT', 'Only a confirmed booking has seats to cancel');
+
+    const { rows: pax } = await c.query(
+      `SELECT id, name, seat_number, boarding_status FROM booking_passengers
+        WHERE booking_id=$1 AND boarding_status <> 'CANCELLED' ORDER BY seat_number FOR UPDATE`, [bookingId]);
+    const chosen = pax.filter((p) => wanted.includes(p.id));
+    if (chosen.length !== wanted.length)
+      throw new AppError('CONFLICT', 'One of those seats is already cancelled. Refresh and try again.');
+    const done = chosen.find((p) => p.boarding_status !== 'NOT_BOARDED');
+    if (done) throw new AppError('CONFLICT',
+      `${done.name} (seat ${done.seat_number}) is already recorded at the door, so that seat cannot be cancelled`);
+
+    const whole = chosen.length === pax.length;
+    const quote = await cancellationQuote(bookingId, actor);
+    const { rows: [m] } = await c.query('SELECT refundable FROM booking_money WHERE booking_id=$1', [bookingId]);
+    const inPolicy = quote.amount > 0 || !!input.requestedInTime;
+    const due = !inPolicy ? 0 : whole ? m.refundable : Math.min(m.refundable, b.unit_price * chosen.length);
+    const late = !!input.requestedInTime && quote.amount === 0;
+    const refund = due > 0
+      ? await raiseRefund(c, bookingId, null, due,
+          late ? `Requested before the ${CANCELLATION_CUTOFF_HOURS}-hour limit: ${why}` : why, actor.userId, late)
+      : null;
+
+    const ids = chosen.map((p) => p.id), seats = chosen.map((p) => p.seat_number);
+    await c.query(`UPDATE booking_passengers SET boarding_status='CANCELLED' WHERE id=ANY($1::uuid[])`, [ids]);
+    await c.query(`UPDATE boarding_passes SET status='VOID', voided_at=now()
+                    WHERE passenger_id=ANY($1::uuid[]) AND status='VALID'`, [ids]);
+    /* Canonical lock order: ascending seat_number (019). */
+    await c.query(`SELECT id FROM trip_seats WHERE trip_id=$1 AND booking_id=$2 AND seat_number=ANY($3::text[])
+                    ORDER BY seat_number FOR UPDATE`, [b.trip_id, bookingId, seats]);
+    const { rows: freed } = await c.query(
+      `UPDATE trip_seats SET status=$4::seat_status, block_reason=$5, booking_id=NULL, hold_by=NULL,
+              hold_guest_token=NULL, hold_expires_at=NULL, updated_at=now()
+        WHERE trip_id=$1 AND booking_id=$2 AND seat_number=ANY($3::text[]) RETURNING id, seat_number`,
+      [b.trip_id, bookingId, seats, input.resell ? 'AVAILABLE' : 'BLOCKED',
+        input.resell ? null : heldBackReason(b.code)]);
+    if (whole) await c.query(`UPDATE bookings SET status='CANCELLED_BY_DLT', updated_at=now() WHERE id=$1`, [bookingId]);
+
+    const held = input.resell ? 'back on sale' : 'kept off sale';
+    await audit(c, actor, whole ? 'booking.cancelled' : 'booking.seats_cancelled', 'booking', bookingId,
+      'seats ' + pax.map((p) => p.seat_number).join(', '),
+      `cancelled ${seats.join(', ')} · ${refund ? 'refund ₹' + refund.amount : 'no refund'} · ${held}`, why);
+    if (input.resell) for (const _ of freed) await c.query('SELECT offer_seat_to_waitlist($1)', [b.trip_id]);
+    else for (const s of freed)
+      await audit(c, actor, 'seat.blocked', 'trip_seat', s.id, 'BOOKED', `Seat ${s.seat_number} BLOCKED`, heldBackReason(b.code));
+
+    return { cancelled: true, whole, seats, refundAmount: refund?.amount ?? 0, refundId: refund?.id ?? null,
+      seatsReleased: freed.length, resell: input.resell, bookable: trip.status === 'OPEN' };
   });
 }
 
@@ -969,7 +1070,7 @@ export async function createManualBooking(input: {
     'booking.manual');
   if (!input.reason || input.reason.trim().length < 4)
     throw new AppError('VALIDATION', 'A reason is required for a manual booking');
-  validatePassengers(input.passengers, input.contactPhone);
+  validatePassengers(input.passengers, input.contactPhone, input.type === 'COMPLIMENTARY');
   if (input.assignBlocked) {
     await requireOperator({ userId: input.actorId, role: await roleOf(input.actorId) }, 'seat.block');
     if (input.paymentConfirmed !== true || input.type !== 'PAID_EXTERNALLY' || !input.userId || input.passengers.length !== 1 ||
@@ -1137,6 +1238,7 @@ const BOOKING_SQL = `
           * fabricated operational instruction printed on a boarding pass. */
          json_build_object(
            'id', t.id, 'departureAt', t.departure_at, 'status', t.status,
+           'origin', trip_route.origin, 'destination', trip_route.destination,
            'reportingAt', t.departure_at - (${REPORTING_LEAD_MIN} || ' minutes')::interval,
            'cancelledReason', t.cancel_reason,
            'ended', ${tripEndedSql('t', 'trip_route')}) AS trip,

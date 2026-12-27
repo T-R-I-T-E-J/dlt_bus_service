@@ -137,3 +137,13 @@ test('double tap: declining a waitlist seat and asking to be notified each send 
   assert.equal(notifies.n, 1);
   assert.equal(declines.n, 1);
 });
+
+test('two seats cannot carry the same Roll Number', () => {
+  const p = page('DLT Booking.dc.html', { auth: { current: () => null }, bookings: { validatePassenger: validate } });
+  p.state.data.held = [{ seatNumber: '2A' }, { seatNumber: '2B' }];
+  p.state.pax = { '2A': { name: 'Asha Rao', studentId: '25WU0101168', phone: '9876543210' },
+    '2B': { name: 'Friend', studentId: '25wu0101168', phone: '9123456780' } };
+  assert.equal(p.allValid(), false);
+  p.setField('2B', 'studentId', '25WU0101169');
+  assert.equal(p.allValid(), true);
+});
