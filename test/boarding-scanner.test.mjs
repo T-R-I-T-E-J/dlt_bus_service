@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function scanner({ native, scan = async () => ({ result: 'VALID' }) } = {}) {
+globalThis.window ||= {};
+const { DLT } = await import('../dlt-client.js');
+
+function scanner({ native, scan = async () => ({ result: 'VALID' }), dashboard } = {}) {
   const source = readFileSync(new URL('../DLT Admin.dc.html', import.meta.url), 'utf8')
     .match(/<script[^>]*data-dc-script[^>]*>([\s\S]*?)<\/script>/)[1];
   class Logic { setState(patch, done) { Object.assign(this.state, typeof patch === 'function' ? patch(this.state) : patch); done?.(); } }
@@ -12,10 +15,11 @@ function scanner({ native, scan = async () => ({ result: 'VALID' }) } = {}) {
   const stream = { getTracks: () => [{ stop: () => stopped++ }] };
   const win = { BarcodeDetector: native, jsQR: () => ({ data: 'real-test-token' }), isSecureContext: true };
   const doc = { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }) }) };
-  const api = { auth: { current: () => ({ role: 'BOARDING_STAFF' }) }, boarding: {
+  const api = { can: () => true, fmt: DLT.fmt, fare: DLT.fare, roleLabel: DLT.roleLabel,
+    auth: { current: () => ({ role: 'BOARDING_STAFF', name: 'Door' }) }, boarding: {
     scan, context: async () => { contextReads++; return { assigned: true, trip: { id: 'assigned-trip' } }; },
     manifest: async () => ({ passengers: [] }), events: async () => [],
-  } };
+  }, admin: { dashboard } };
   const Page = new Function('DCLogic', 'DLT', 'window', 'navigator', 'document', 'setInterval', 'clearInterval', 'setTimeout',
     source + '\nreturn Component;')(Logic, api, win,
     { mediaDevices: { getUserMedia: async () => stream } }, doc,
@@ -81,4 +85,95 @@ test('every supported boarding QR version decodes back to its exact token', () =
       }
     assert.equal(ctx.jsQR(pixels, width, width)?.data, token, `version ${qr.version}`);
   }
+});
+
+/* ---- the result must be unmistakably about THIS pass ---- */
+const asha = { id: 'p1', name: 'Asha Rao', seatNumber: '2A', studentId: 'WU1', bookingCode: 'DLT-1', boardedAt: new Date().toISOString() };
+function ready(scan) {
+  const h = scanner({ scan });
+  Object.assign(h.page.state, { ready: true, section: 'Boarding' });
+  h.page.state.data.scannerTrip = { assigned: true, trip: { id: 'assigned-trip' } };
+  h.page._loadBoarding = async () => {};
+  h.look = () => scanPanel(h.page);
+  return h;
+}
+/* The panel reads only its own state; stub the rest of the console API it touches. */
+function scanPanel(page) { const v = page.renderVals(); return { result: v.scanResult, name: v.scanName, stamp: v.scanStamp, anim: v.scanAnim, detail: v.scanDetail, log: v.scanLog }; }
+
+test('each boarded pass shows its own name, number and time, then clears for the next', async () => {
+  const names = ['Asha Rao', 'Ravi Kumar'];
+  const { page, look, timers } = ready(async () => ({ result: 'VALID', detail: 'ok', passenger: { ...asha, name: names.shift() } }));
+  assert.equal(look().result, 'Ready for next pass');
+  await page._doScan('a');
+  const first = look();
+  assert.equal(first.result, 'Boarded');
+  assert.equal(first.name, 'Asha Rao');
+  assert.match(first.stamp, /^Scan 1 · \d+:\d\d:\d\d/);
+  await page._doScan('b');
+  const second = look();
+  assert.equal(second.name, 'Ravi Kumar');
+  assert.match(second.stamp, /^Scan 2 /);
+  assert.notEqual(second.anim, first.anim, 'the flash replays for a second identical result');
+  timers[0]();
+  assert.equal(look().name, 'Ravi Kumar', 'an old timer never clears a newer result');
+  timers[1]();
+  assert.equal(look().result, 'Ready for next pass');
+  assert.deepEqual(look().log.map(l => l.no), ['#2', '#1']);
+});
+
+test('the previous result disappears while the next pass is checked, and a failed check never looks boarded', async () => {
+  let fail;
+  const answers = [Promise.resolve({ result: 'VALID', passenger: asha }), new Promise((_, r) => { fail = r; })];
+  const { page, look } = ready(() => answers.shift());
+  await page._doScan('a');
+  const pending = page._doScan('b');
+  assert.equal(look().result, 'Checking…');
+  assert.equal(look().name, '');
+  fail(new Error('No connection.'));
+  await pending;
+  assert.equal(look().result, 'Not checked');
+  assert.match(look().detail, /No connection/);
+});
+
+test('a failed list refresh does not undo a good scan', async () => {
+  const { page, look } = ready(async () => ({ result: 'VALID', passenger: asha }));
+  page._loadBoarding = async () => { throw new Error('offline'); };
+  await page._doScan('a');
+  assert.equal(look().result, 'Boarded');
+});
+
+test('a blurred frame does not scan the same pass twice, but a later return does', async () => {
+  const realNow = Date.now; let now = 1000000; Date.now = () => now;
+  try {
+    let seen = 'pass-a'; const codes = [];
+    class Native { async detect() { return seen ? [{ rawValue: seen }] : []; } }
+    const { page, frames } = scanner({ native: Native });
+    page._doScan = async code => { codes.push(code); };
+    await page._startCamera();
+    const frame = async (value, ms) => { seen = value; now += ms; await frames[0](); };
+    await frame('pass-a', 300); await frame(null, 300); await frame('pass-a', 300);
+    assert.deepEqual(codes, ['pass-a']);
+    await frame('pass-b', 300);
+    assert.deepEqual(codes, ['pass-a', 'pass-b'], 'a different pass is read at once');
+    await frame(null, 2100); await frame('pass-b', 300);
+    assert.deepEqual(codes, ['pass-a', 'pass-b', 'pass-b']);
+    page._stopCamera();
+  } finally { Date.now = realNow; }
+});
+
+test('the Boarding count in the menu follows each scan, and its failure never touches the scan', async () => {
+  let boarded = 0;
+  const { page } = scanner({ scan: async () => { boarded++; return { result: 'VALID', passenger: asha }; },
+    dashboard: async () => { if (boarded > 1) throw new Error('offline'); return { boarded, passengers: 7 }; } });
+  Object.assign(page.state, { ready: true, section: 'Boarding' });
+  page.state.data.scannerTrip = { assigned: true, trip: { id: 'assigned-trip' } };
+  page.state.data.dashboard = { boarded: 0, passengers: 7 };
+  await page._doScan('a');
+  await new Promise(r => setImmediate(r));
+  assert.equal(page.state.data.dashboard.boarded, 1);
+  await page._doScan('b');
+  await new Promise(r => setImmediate(r));
+  assert.equal(page.state.data.dashboard.boarded, 1);
+  assert.equal(page.state.scan.result, 'VALID');
+  assert.equal(page.state.toast ?? null, null);
 });

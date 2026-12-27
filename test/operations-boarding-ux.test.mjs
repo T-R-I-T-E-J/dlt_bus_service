@@ -148,22 +148,22 @@ test('students: instant search across name, email, student ID and phone, with fi
   const p = admin({});
   p.state.section = 'Students';
   p.state.data.students = [
-    {id: '1', name: 'Asha Rao', email: 'asha.rao@woxsen.edu.in', studentId: 'WU2026001', phone: '9876543210', bookings: 2, emailVerified: true},
-    {id: '2', name: 'Ravi Kumar', email: 'ravi.k@woxsen.edu.in', studentId: 'WU2026002', phone: '9123456780', bookings: 0, emailVerified: false},
+    {id: '1', name: 'Asha Rao', email: 'asha.rao@woxsen.edu.in', studentId: 'WU2026001', phone: '9876543210', bookings: 2, upcoming: 1, past: 1, nextTripAt: iso(Date.now() + 30 * H), emailVerified: true},
+    {id: '2', name: 'Ravi Kumar', email: 'ravi.k@woxsen.edu.in', studentId: 'WU2026002', phone: '9123456780', bookings: 0, upcoming: 0, past: 0, emailVerified: false},
   ];
   let v = p.renderVals();
   assert.equal(v.students.length, 2);
-  assert.equal(v.studentCountLabel, '2 students');
+  assert.equal(v.studentCountLabel, '2 passengers');
   v.onStudentQuery({target: {value: '+91 91234 56780'}});
   v = p.renderVals();
   assert.deepEqual(v.students.map(s => s.name), ['Ravi Kumar']);
-  assert.equal(v.studentCountLabel, 'Showing 1 of 2');
+  assert.equal(v.studentCountLabel, '1 of 2 passengers');
   v.onStudentQuery({target: {value: 'asha.rao'}});
   assert.deepEqual(p.renderVals().students.map(s => s.name), ['Asha Rao']);
   v.clearStudentQuery();
-  p.renderVals().studentFilters.find(f => f.label === 'Unverified').onPick();
+  p.renderVals().studentFilters.find(f => f.label === 'Email not verified').onPick();
   assert.deepEqual(p.renderVals().students.map(s => s.name), ['Ravi Kumar']);
-  p.renderVals().studentFilters.find(f => f.label === 'Has bookings').onPick();
+  p.renderVals().studentFilters.find(f => f.label === 'Travelling soon').onPick();
   assert.deepEqual(p.renderVals().students.map(s => s.name), ['Asha Rao']);
   p.state.studentQuery = 'nobody';
   assert.equal(p.renderVals().noStudentMatch, true);
@@ -323,4 +323,43 @@ test('switching trips clears the previous seat map and selected blocked seat bef
   p.renderVals().tripRows[1].onSeats();
   assert.equal(requested,'T2');assert.equal(p.state.blockedPick,null);assert.equal(p.state.data.seatMap,null);
   assert.deepEqual(p.renderVals().adminSeats,[]);
+});
+
+test('passenger library groups by letter, sorts by next trip, pages long lists and opens bookings', () => {
+  const p = admin({});
+  p.state.section = 'Students';
+  p.state.data.students = [
+    {id: '1', name: 'ravi Kumar', email: 'r@x.in', studentId: 'WU2', bookings: 3, upcoming: 1, past: 2, nextTripAt: iso(Date.now() + 90 * H), emailVerified: true},
+    {id: '2', name: 'Asha Rao', email: 'a@x.in', studentId: 'WU1', bookings: 1, upcoming: 1, past: 0, nextTripAt: iso(Date.now() + 40 * H), emailVerified: true},
+    {id: '3', name: 'Anil', email: 'n@x.in', bookings: 0, upcoming: 0, past: 0, emailVerified: false},
+  ];
+  let v = p.renderVals();
+  assert.deepEqual(v.studentGroups.map(g => [g.title, g.people.map(x => x.name)]), [['A', ['Anil', 'Asha Rao']], ['R', ['ravi Kumar']]]);
+  assert.equal(v.nav.find(n => n.key === 'Students').label, 'Passengers');
+  v.onStudentSort({target: {value: 'next'}});
+  assert.deepEqual(p.renderVals().students.map(x => x.name), ['Asha Rao', 'ravi Kumar', 'Anil']);
+  v.onStudentSort({target: {value: 'trips'}});
+  assert.equal(p.renderVals().students[0].name, 'ravi Kumar');
+  let went; p._go = s => { went = s; };
+  p.renderVals().students[0].onBookings();
+  assert.equal(went, 'Bookings'); assert.equal(p.state.query, 'r@x.in');
+  p.state.data.students = Array.from({length: 70}, (_, i) => ({id: 'x' + i, name: 'P' + i, email: 'e', emailVerified: true}));
+  v = p.renderVals();
+  assert.equal(v.students.length, 50); assert.equal(v.moreStudents, 'Show 20 more');
+  v.showMoreStudents();
+  assert.equal(p.renderVals().students.length, 70); assert.equal(p.renderVals().moreStudents, '');
+});
+
+test('Trips shows its total, refunds on the way, and what the Dashboard leaves out', () => {
+  const p = admin({});
+  p.state.section = 'Trips';
+  p.state.data.allTrips = [
+    {id: 'a', status: 'OPEN', departureAt: iso(Date.now() + 5 * H), revenue: 518, refundPending: 259, booked: 2, capacity: 44},
+    {id: 'b', status: 'DEPARTED', departureAt: iso(Date.now() - 30 * H), revenue: 259, refundPending: 0, booked: 1, capacity: 44},
+  ];
+  const v = p.renderVals();
+  assert.match(v.tripsTotal, /777/);
+  assert.match(v.tripsTotalNote, /259 of this is being refunded/);
+  assert.match(v.tripsTotalNote, /259 from 1 departed trip not marked completed/);
+  assert.match(v.tripRows.find(r => r.refundPending).refundPending, /259 being refunded/);
 });
