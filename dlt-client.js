@@ -233,8 +233,8 @@ const auth = {
    *  sites inside renderVals() do not change. Null before boot() resolves. */
   current() { return me; },
 
-  async signUp({ name, email, password, phone, studentId }) {
-    const r = await POST('/auth/signup', { name, email, password, phone, studentId });
+  async signUp({ name, email, password, phone, studentId, course, studyYear, consent, adult }) {
+    const r = await POST('/auth/signup', { name, email, password, phone, studentId, course, studyYear, consent, adult });
     /* Note what is NOT returned any more: a verification token (F-06). The
      * account screen must say "check your email" instead of showing a code. */
     return r.user;
@@ -276,11 +276,11 @@ const auth = {
     return r;
   },
 
-  /** Name, phone, emergency contact — immediate. Student ID is NOT here; it
+  /** Name, phone, course, year, emergency contact — immediate. Student ID is NOT here; it
    *  goes through requestStudentIdChange because it is identity information
    *  reviewed by operations, never written by the student directly. */
-  async updateProfile({ name, phone, emergencyContact }) {
-    const r = await PATCH('/auth/profile', { name, phone, emergencyContact });
+  async updateProfile({ name, phone, course, studyYear, emergencyContact, consent, adult }) {
+    const r = await PATCH('/auth/profile', { name, phone, course, studyYear, emergencyContact, consent, adult });
     setMe(r.user);
     return r.user;
   },
@@ -692,9 +692,57 @@ const support = {
   },
 };
 
+/* Woxsen's courses and how many years each runs — the same list the server
+ * checks against (backend/src/domain/courses.ts). */
+const COURSES = [
+  ['B.Tech (CSE)', 4],
+  ['B.Tech (CSE - AI & ML)', 4],
+  ['B.Tech (Data Science)', 4],
+  ['B.Tech (Blockchain, IoT & Cybersecurity)', 4],
+  ['B.Tech ECE (VLSI Design & Technology)', 4],
+  ['B.Tech EEE (EV Technology)', 4],
+  ['BBA / BBA (Hons.)', 4],
+  ['BBA + MBA (Integrated)', 5],
+  ['BCA', 3],
+  ['B.Des (Hons.)', 4],
+  ['B.Arch', 5],
+  ['B.Sc (Hons.)', 4],
+  ['B.Sc in Sports Science', 3],
+  ['BA (Hons.)', 4],
+  ['BA LLB (Hons.)', 5],
+  ['BBA LLB (Hons.)', 5],
+  ['MBA (General)', 2],
+  ['MBA (Business Analytics)', 2],
+  ['MBA (Financial Services)', 2],
+  ['MBA for Experienced Professionals', 2],
+  ['M.Tech (AI & ML)', 2],
+  ['M.Des (Product Design Innovation)', 2],
+  ['M.Arch', 2],
+  ['Ph.D. (Full-time)', 6],
+  ['Ph.D. (Part-time)', 6],
+  ['Other', 6],
+];
+const yearLabel = (n) => n ? n + (['st', 'nd', 'rd'][n - 1] || 'th') + ' year' : '';
+const courses = {
+  list: COURSES,
+  yearLabel,
+  names: () => COURSES.map(([name]) => ({ v: name, label: name })),
+  /** The years to offer for a course; none until a course is chosen. */
+  years: (course) => {
+    const found = COURSES.find(([name]) => name === course);
+    return found ? Array.from({ length: found[1] }, (_, i) => ({ v: String(i + 1), label: yearLabel(i + 1) })) : [];
+  },
+  /** Keep a chosen year only while the course still runs that long. */
+  keepYear: (course, year) => (courses.years(course).some((y) => y.v === String(year)) ? String(year) : ''),
+  /** A signed-in student who still owes a course, a year or their consent. Only
+   *  an explicit null counts, so an older server never blocks anyone. */
+  missing: (user) => !!user && user.role === 'STUDENT'
+    && (user.course === null || user.studyYear === null || user.consentAt === null),
+};
+
 export const DLT = {
   auth, trips, seats, bookings, payments, checkout, waitlist, boarding, polls, admin,
-  notifications, support, fmt, fare, seatType, roleLabel, can,
+  notifications, support, courses, fmt, fare, seatType, roleLabel, can,
   subscribe, startPolling, stopPolling,
   boot, isReady, setUnauthenticatedHandler,
   ApiError,

@@ -44,7 +44,7 @@ async function request(path: string, body?: unknown, cookie = '', ip = '198.51.1
 }
 
 test('an unverified session can read its existing ticket but cannot acquire inventory or checkout until verified', async () => {
-  const input = { name: 'Security Student', email: 'security-student@example.invalid', password: 'security-test-password', phone: '9876543210' };
+  const input = { name: 'Security Student', email: 'security-student@example.invalid', password: 'security-test-password', phone: '9876543210', course: 'BCA', studyYear: 1, consent: true, adult: true };
   const signup = await request('/auth/signup', input);
   assert.equal(signup.status, 201);
   const code = String(outbox.at(-1)!.vars.code);

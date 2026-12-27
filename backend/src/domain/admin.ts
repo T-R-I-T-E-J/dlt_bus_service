@@ -504,7 +504,9 @@ export async function decideRequest(
                 phone = NULL, updated_at = now() WHERE id=$1`, [r.user_id]);
       await c.query('DELETE FROM user_credentials WHERE user_id=$1', [r.user_id]);
       await c.query(`UPDATE student_profiles SET emergency_contact_name=NULL,
-                            emergency_contact_phone=NULL WHERE user_id=$1`, [r.user_id]);
+                            emergency_contact_phone=NULL, emergency_contact_relation=NULL,
+                            student_id=NULL, course=NULL, study_year=NULL WHERE user_id=$1`, [r.user_id]);
+      await c.query('UPDATE bus_time_poll_responses SET name=NULL, phone=NULL, student_id=NULL WHERE user_id=$1', [r.user_id]);
       await c.query('SELECT revoke_user_sessions($1,$2)', [r.user_id, 'account deleted']);
       effect = 'account anonymised, sessions revoked';
     }
@@ -1009,7 +1011,7 @@ export async function listStudents(actor: Actor, q?: string | null) {
   const { rows } = await query(
     `SELECT u.id, u.name, u.email, u.phone,
             (u.email_verified_at IS NOT NULL) AS "emailVerified",
-            sp.student_id AS "studentId",
+            sp.student_id AS "studentId", sp.course, sp.study_year AS "studyYear",
             (sp.emergency_contact_name IS NOT NULL) AS "emergencyContactAvailable",
             (SELECT count(*)::int FROM bookings b
               WHERE b.user_id = u.id AND b.status <> 'ABANDONED') AS bookings,

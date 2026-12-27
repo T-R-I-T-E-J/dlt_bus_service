@@ -1019,7 +1019,7 @@ describe('admin console migration · students and the emergency-contact reveal',
     const [after] = await admin.listStudents(ops(), 'Aarav');
     assert.equal(after.emergencyContactAvailable, true);
     assert.deepEqual(Object.keys(after).sort(),
-      ['bookings', 'email', 'emailVerified', 'emergencyContactAvailable', 'id', 'name', 'phone', 'studentId',
+      ['bookings', 'course', 'studyYear', 'email', 'emailVerified', 'emergencyContactAvailable', 'id', 'name', 'phone', 'studentId',
         'upcoming', 'past', 'nextTripAt', 'lastTripAt'].sort(),
       'the roster carries only that a contact exists, never the contact itself');
   });
