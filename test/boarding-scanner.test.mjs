@@ -6,7 +6,7 @@ import vm from 'node:vm';
 globalThis.window ||= {};
 const { DLT } = await import('../dlt-client.js');
 
-function scanner({ native, scan = async () => ({ result: 'VALID' }) } = {}) {
+function scanner({ native, scan = async () => ({ result: 'VALID' }), dashboard } = {}) {
   const source = readFileSync(new URL('../DLT Admin.dc.html', import.meta.url), 'utf8')
     .match(/<script[^>]*data-dc-script[^>]*>([\s\S]*?)<\/script>/)[1];
   class Logic { setState(patch, done) { Object.assign(this.state, typeof patch === 'function' ? patch(this.state) : patch); done?.(); } }
@@ -19,7 +19,7 @@ function scanner({ native, scan = async () => ({ result: 'VALID' }) } = {}) {
     auth: { current: () => ({ role: 'BOARDING_STAFF', name: 'Door' }) }, boarding: {
     scan, context: async () => { contextReads++; return { assigned: true, trip: { id: 'assigned-trip' } }; },
     manifest: async () => ({ passengers: [] }), events: async () => [],
-  } };
+  }, admin: { dashboard } };
   const Page = new Function('DCLogic', 'DLT', 'window', 'navigator', 'document', 'setInterval', 'clearInterval', 'setTimeout',
     source + '\nreturn Component;')(Logic, api, win,
     { mediaDevices: { getUserMedia: async () => stream } }, doc,
@@ -159,4 +159,21 @@ test('a blurred frame does not scan the same pass twice, but a later return does
     assert.deepEqual(codes, ['pass-a', 'pass-b', 'pass-b']);
     page._stopCamera();
   } finally { Date.now = realNow; }
+});
+
+test('the Boarding count in the menu follows each scan, and its failure never touches the scan', async () => {
+  let boarded = 0;
+  const { page } = scanner({ scan: async () => { boarded++; return { result: 'VALID', passenger: asha }; },
+    dashboard: async () => { if (boarded > 1) throw new Error('offline'); return { boarded, passengers: 7 }; } });
+  Object.assign(page.state, { ready: true, section: 'Boarding' });
+  page.state.data.scannerTrip = { assigned: true, trip: { id: 'assigned-trip' } };
+  page.state.data.dashboard = { boarded: 0, passengers: 7 };
+  await page._doScan('a');
+  await new Promise(r => setImmediate(r));
+  assert.equal(page.state.data.dashboard.boarded, 1);
+  await page._doScan('b');
+  await new Promise(r => setImmediate(r));
+  assert.equal(page.state.data.dashboard.boarded, 1);
+  assert.equal(page.state.scan.result, 'VALID');
+  assert.equal(page.state.toast ?? null, null);
 });

@@ -1760,6 +1760,10 @@ class Component extends DCLogic {
     }
     const tripId = this._tripIdFor(me, { ...this.state, data: { ...this.state.data, scannerTrip } });
     if (!tripId) { this._patch({ manifest: { trip: null, counts: null, passengers: [] }, boardingEvents: [] }); return; }
+    /* The menu's boarded count comes from the dashboard totals. Refreshed on
+       its own: the passenger list and the scanner never wait for it. */
+    if (this.state.data.dashboard && DLT.can(me.role, 'trip.read'))
+      DLT.admin.dashboard().then(dashboard => this._patch({ dashboard })).catch(() => {});
     const [manifest, boardingEvents] = await Promise.all([
       DLT.boarding.manifest(tripId),
       DLT.boarding.events(tripId),
