@@ -1019,7 +1019,8 @@ describe('admin console migration · students and the emergency-contact reveal',
     const [after] = await admin.listStudents(ops(), 'Aarav');
     assert.equal(after.emergencyContactAvailable, true);
     assert.deepEqual(Object.keys(after).sort(),
-      ['bookings', 'email', 'emailVerified', 'emergencyContactAvailable', 'id', 'name', 'phone', 'studentId'].sort(),
+      ['bookings', 'email', 'emailVerified', 'emergencyContactAvailable', 'id', 'name', 'phone', 'studentId',
+        'upcoming', 'past', 'nextTripAt', 'lastTripAt'].sort(),
       'the roster carries only that a contact exists, never the contact itself');
   });
 
@@ -1124,5 +1125,35 @@ describe('admin console migration · dashboard summary', () => {
     assert.ok(out.liveTotals.sold >= 2 && out.liveTotals.revenue >= 518);
     assert.ok(out.collectedToday >= 518, 'today\'s successful payments are counted');
     assert.ok(out.bookingsToday >= 1);
+  });
+
+  test('Trips, Dashboard and Reports give the same revenue with a duplicate charge and a refund on its way', async () => {
+    const trip = await createOpenTrip("now() + interval '3 days'");
+    const dup = await confirmedBookingOn(trip, ['5A'], 'DLT-94201');
+    const part = await confirmedBookingOn(trip, ['5B'], 'DLT-94202');
+    /* paid twice; the second charge has been returned */
+    await q("INSERT INTO payments (booking_id,amount,status,provider,provider_payment_id) VALUES ($1,259,'DUPLICATE','RAZORPAY','pay_dup')", [dup.id]);
+    await q("INSERT INTO refunds (booking_id,amount,reason,status) VALUES ($1,259,'duplicate payment','REFUNDED')", [dup.id]);
+    /* a goodwill refund not completed yet */
+    await q("INSERT INTO refunds (booking_id,amount,reason) VALUES ($1,59,'partial goodwill')", [part.id]);
+
+    const listed = (await admin.listAllTrips(ops())).find((x: any) => x.id === trip)!;
+    const dash = (await admin.dashboardSummary(ops())).liveTrips.find((x: any) => x.id === trip)!;
+    const report: any = await admin.report('revenue', { tripId: trip }, sup());
+    assert.equal(listed.revenue, 518, 'two seats at 259: the returned duplicate changes nothing');
+    assert.equal(dash.revenue, listed.revenue);
+    assert.equal(report.totals.net, listed.revenue);
+    assert.equal(listed.refundPending, 59);
+    assert.equal(dash.refundPending, 59);
+  });
+
+  test('the passenger library counts confirmed trips, upcoming and past', async () => {
+    const trip = await createOpenTrip("now() + interval '3 days'");
+    await confirmedBookingOn(trip, ['6A'], 'DLT-94301');
+    const [s] = await admin.listStudents(ops(), 'Aarav') as any[];
+    assert.equal(s.upcoming, 1); assert.equal(s.past, 0);
+    assert.ok(s.nextTripAt); assert.equal(s.lastTripAt, null);
+    const found = await admin.findBookings({ q: s.email }, ops()) as any[];
+    assert.ok(found.some(b => b.code === 'DLT-94301'), 'bookings are found by the account email');
   });
 });

@@ -413,6 +413,7 @@ export async function findBookings(f: {
       WHERE ($1::text IS NULL OR upper(b.code) LIKE '%' || upper($1) || '%'
                               OR upper(b.boarding_code) LIKE '%' || upper($1) || '%'
                               OR b.contact_phone LIKE '%' || $1 || '%'
+                              OR u.email ILIKE '%' || $1 || '%'
                               OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_id = b.id
                                            AND (bp.name ILIKE '%' || $1 || '%'
                                              OR upper(bp.student_id) LIKE '%' || upper($1) || '%')))
@@ -572,6 +573,33 @@ export async function moveWaitlistToTop(entryId: string, reason: string, actor: 
  * that is shown is a filter that applies. No caller supplies or sums a total.
  */
 
+/** ONE money rule for a departure, read by Trips, the Dashboard and Reports.
+ *  Summed from booking_money, so a duplicate charge counts as received as well
+ *  as returned (counting only its refund made a trip look one fare short).
+ *  `net` is money received minus refunds completed; a refund still on its way is
+ *  reported as `pending`, never silently taken off one screen and not another. */
+interface TripMoney { received: number; returned: number; net: number; pending: number }
+const NO_MONEY: TripMoney = { received: 0, returned: 0, net: 0, pending: 0 };
+async function tripMoney(tripIds: string[]): Promise<Map<string, TripMoney>> {
+  if (!tripIds.length) return new Map();
+  const { rows } = await query(
+    `SELECT b.trip_id::text AS id, sum(m.received)::int AS received, sum(m.returned)::int AS returned,
+            sum(m.received - m.returned)::int AS net,
+            sum(GREATEST(m.received - m.returned - m.refundable, 0))::int AS pending
+       FROM bookings b JOIN booking_money m ON m.booking_id = b.id
+      WHERE b.trip_id = ANY($1::uuid[]) GROUP BY b.trip_id`, [tripIds]);
+  return new Map(rows.map((r: any) => [r.id, r]));
+}
+/** report_trip_summary / report_revenue rows with the shared rule applied. */
+async function withTripMoney(rows: any[]) {
+  const money = await tripMoney(rows.map(r => r.trip_id));
+  return rows.map(r => {
+    const m = money.get(r.trip_id) ?? NO_MONEY;
+    return { ...r, gross_rupees: m.received, refunded_rupees: m.returned,
+      ...('net_rupees' in r ? { net_rupees: m.net } : {}), refund_pending_rupees: m.pending };
+  });
+}
+
 export type ReportKind = 'trips' | 'revenue' | 'bookings' | 'passengers' | 'boarding' | 'noshow' | 'refunds' | 'waitlist';
 
 export interface ReportFilter { tripId?: string | null; from?: string | null; to?: string | null; status?: string | null }
@@ -586,14 +614,14 @@ export async function report(kind: ReportKind, f: ReportFilter, actor: Actor) {
 
   switch (kind) {
     case 'trips':
-      return (await query(
+      return withTripMoney((await query(
         `SELECT s.* FROM report_trip_summary s JOIN trips t ON t.id = s.trip_id
-          WHERE ${scope} ORDER BY t.departure_at DESC`, args)).rows;
+          WHERE ${scope} ORDER BY t.departure_at DESC`, args)).rows);
 
     case 'revenue': {
-      const { rows } = await query(
+      const rows = await withTripMoney((await query(
         `SELECT r.* FROM report_revenue r JOIN trips t ON t.id = r.trip_id
-          WHERE ${scope} ORDER BY t.departure_at DESC`, args);
+          WHERE ${scope} ORDER BY t.departure_at DESC`, args)).rows);
       /* Totals computed here, from the same rows — never accepted from a client
        * and never added up in a browser. */
       const totals = rows.reduce((a: any, x: any) => ({
@@ -729,10 +757,10 @@ const ALERT_LABELS: Record<string, { title: string; section: string }> = {
  *  view today() reads), never recomputed by a caller. */
 export async function dashboardSummary(actor: Actor) {
   await requirePermission(actor.role, 'trip.read');
-  const { rows: trips } = await query(
+  const trips = await withTripMoney((await query(
     `SELECT s.* FROM report_trip_summary s
       WHERE s.departure_at BETWEEN now() - interval '6 hours' AND now() + interval '18 hours'
-      ORDER BY s.departure_at`);
+      ORDER BY s.departure_at`)).rows);
 
   const byStatus: Record<string, number> = {};
   let passengers = 0, seatsSold = 0, capacity = 0, revenue = 0, refundToday = 0, boarded = 0;
@@ -748,12 +776,12 @@ export async function dashboardSummary(actor: Actor) {
   /* Live departures: every trip still selling or boarding, plus one that
      left in the last 6 hours and is not closed yet. A day with no departure
      used to show only zeros; operations wants to watch these fill up. */
-  const { rows: live } = await query(
+  const live = await withTripMoney((await query(
     `SELECT s.* FROM report_trip_summary s
       WHERE s.trip_status IN ('OPEN','BOOKING_CLOSED','BOARDING','DEPARTED')
         AND s.departure_at > now() - interval '6 hours'
       ORDER BY s.departure_at
-      LIMIT 20`);
+      LIMIT 100`)).rows);
   const liveTrips = (live as any[]).map((t) => {
     const sellable = Math.max(0, t.capacity - t.seats_blocked);
     return {
@@ -761,17 +789,18 @@ export async function dashboardSummary(actor: Actor) {
       capacity: t.capacity, sellable, seatsBooked: t.seats_booked,
       seatsLeft: Math.max(0, sellable - t.seats_booked),
       passengers: t.passengers, boarded: t.boarded, waiting: t.waiting,
-      revenue: t.gross_rupees - t.refunded_rupees,
+      revenue: t.gross_rupees - t.refunded_rupees, refundPending: t.refund_pending_rupees,
     };
   });
   const liveTotals = liveTrips.reduce((a, t) => ({
     trips: a.trips + 1, sold: a.sold + t.seatsBooked, sellable: a.sellable + t.sellable, revenue: a.revenue + t.revenue,
-  }), { trips: 0, sold: 0, sellable: 0, revenue: 0 });
+    refundPending: a.refundPending + t.refundPending,
+  }), { trips: 0, sold: 0, sellable: 0, revenue: 0, refundPending: 0 });
 
   /* Money in today, by the India calendar day. */
   const { rows: [money] } = await query(
     `WITH d AS (SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS since)
-     SELECT (SELECT COALESCE(sum(amount),0)::int FROM payments, d WHERE status='SUCCESS' AND created_at >= d.since) AS collected,
+     SELECT (SELECT COALESCE(sum(amount),0)::int FROM payments, d WHERE status IN ('SUCCESS','DUPLICATE') AND created_at >= d.since) AS collected,
             (SELECT count(*)::int FROM bookings, d WHERE status='CONFIRMED' AND created_at >= d.since) AS bookings,
             (SELECT COALESCE(sum(amount),0)::int FROM refunds, d WHERE status='REFUNDED' AND created_at >= d.since) AS refunded`);
 
@@ -820,18 +849,16 @@ export async function listAllTrips(actor: Actor) {
   const { rows } = await query(`${TRIP_SQL} ORDER BY t.departure_at DESC LIMIT 500`);
   const { rows: extra } = await query(
     `SELECT t.id::text AS id,
-            (SELECT COALESCE(sum(p.amount),0)::int FROM payments p JOIN bookings b ON b.id = p.booking_id
-              WHERE b.trip_id = t.id AND p.status = 'SUCCESS')
-            - (SELECT COALESCE(sum(rf.amount),0)::int FROM refunds rf JOIN bookings b ON b.id = rf.booking_id
-              WHERE b.trip_id = t.id AND rf.status <> 'REFUND_FAILED') AS revenue,
             (SELECT count(*)::int FROM waitlist_entries w WHERE w.trip_id = t.id
               AND w.status IN ('WAITING','CLAIM_OFFERED')) AS "waitlistCount"
        FROM trips t`);
   const byId = new Map(extra.map((e: any) => [e.id, e]));
+  const money = await tripMoney(rows.map((r: any) => r.id));
   return rows.map((r: any) => {
     const t = decorateTrip(r);
-    const e = byId.get(t.id) ?? { revenue: 0, waitlistCount: 0 };
-    return { ...t, revenue: e.revenue, waitlistCount: e.waitlistCount,
+    const e = byId.get(t.id) ?? { waitlistCount: 0 };
+    const m = money.get(String(t.id)) ?? NO_MONEY;
+    return { ...t, revenue: m.net, refundPending: m.pending, waitlistCount: e.waitlistCount,
       needsCloseout: !['DRAFT','COMPLETED','CANCELLED'].includes(t.status) && new Date(t.departureAt).getTime() < Date.now(),
       staffUserIds: t.assignedStaff.map((s: any) => s.id) };
   });
@@ -974,8 +1001,16 @@ export async function listStudents(actor: Actor, q?: string | null) {
             sp.student_id AS "studentId",
             (sp.emergency_contact_name IS NOT NULL) AS "emergencyContactAvailable",
             (SELECT count(*)::int FROM bookings b
-              WHERE b.user_id = u.id AND b.status <> 'ABANDONED') AS bookings
+              WHERE b.user_id = u.id AND b.status <> 'ABANDONED') AS bookings,
+            travel.upcoming, travel.past, travel.next_at AS "nextTripAt", travel.last_at AS "lastTripAt"
       FROM users u LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE t.departure_at > now())::int AS upcoming,
+               count(*) FILTER (WHERE t.departure_at <= now())::int AS past,
+               min(t.departure_at) FILTER (WHERE t.departure_at > now()) AS next_at,
+               max(t.departure_at) FILTER (WHERE t.departure_at <= now()) AS last_at
+          FROM bookings b JOIN trips t ON t.id = b.trip_id
+         WHERE b.user_id = u.id AND b.status = 'CONFIRMED' AND t.status <> 'CANCELLED') travel ON true
      WHERE u.role = 'STUDENT' AND u.status = 'ACTIVE'
        AND ($1::text IS NULL OR u.name ILIKE '%' || $1 || '%' OR u.email ILIKE '%' || $1 || '%'
                              OR sp.student_id ILIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%')

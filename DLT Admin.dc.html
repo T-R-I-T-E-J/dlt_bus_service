@@ -116,7 +116,7 @@
     <sc-if value="{{ signedIn }}" hint-placeholder-val="{{ false }}">
     <div data-ops-mobile>
       <select aria-label="Operations section" value="{{ sectionName }}" onChange="{{ onSectionChange }}">
-        <sc-for list="{{ nav }}" as="n" hint-placeholder-count="5"><option value="{{ n.label }}">{{ n.label }}</option></sc-for>
+        <sc-for list="{{ nav }}" as="n" hint-placeholder-count="5"><option value="{{ n.key }}">{{ n.label }}</option></sc-for>
       </select>
       <button type="button" onClick="{{ signOut }}">Sign out</button>
     </div>
@@ -201,7 +201,7 @@
             </div>
             <div style="margin-top:6px;font-size:12.5px;color:#3D423C;font-variant-numeric:tabular-nums">{{ t.sold }}</div>
           </div>
-          <div style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums">{{ t.revenue }}</div>
+          <div style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums">{{ t.revenue }}<sc-if value="{{ t.refundPending }}" hint-placeholder-val="{{ false }}"><span style="display:block;margin-top:3px;font-size:12px;font-weight:400;color:#8A5A0E">{{ t.refundPending }}</span></sc-if></div>
           <button type="button" onClick="{{ t.onOpen }}" aria-label="{{ t.openLabel }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:10px 14px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:44px">Passengers</button>
         </div>
       </sc-for>
@@ -299,6 +299,9 @@
         <button type="button" onClick="{{ f.onPick }}" aria-pressed="{{ f.on }}" style="background:{{ f.bg }};color:{{ f.fg }};border:1px solid {{ f.bd }};padding:10px 13px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ f.label }} · {{ f.count }}</button>
       </sc-for>
     </div>
+    <sc-if value="{{ tripsTotal }}" hint-placeholder-val="{{ false }}">
+      <p data-trips-total style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#3D423C;font-variant-numeric:tabular-nums"><strong style="font-weight:600;color:#0E1014">{{ tripsTotal }}</strong> {{ tripsTotalNote }}</p>
+    </sc-if>
     <sc-if value="{{ noTripsInFilter }}" hint-placeholder-val="{{ false }}">
       <p style="margin:12px 0 0;padding:16px;background:#FFFFFF;border:1px dashed rgba(14,16,20,.25);font-size:13px;color:#3D423C">{{ noTripsText }}</p>
     </sc-if>
@@ -319,7 +322,7 @@
               <span style="display:block;margin-top:3px;font-size:12px;color:#5F6560;white-space:nowrap">{{ t.vehicle }}</span>
             </span>
             <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Seats">{{ t.seats }}</span>
-            <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Revenue">{{ t.revenue }}</span>
+            <span style="font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap" data-cell-label="Revenue">{{ t.revenue }}<sc-if value="{{ t.refundPending }}" hint-placeholder-val="{{ false }}"><span style="display:block;margin-top:3px;font-size:12px;color:#8A5A0E">{{ t.refundPending }}</span></sc-if></span>
             <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:{{ t.statusFg }}" data-cell-label="Status">{{ t.status }}</span>
             <span style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end" data-cell-label="Action" data-ops-actions>
               <button type="button" onClick="{{ t.onPrimary }}" style="border:1px solid {{ t.actBd }};background:{{ t.actBg }};color:{{ t.actFg }};padding:9px 13px;border-radius:2px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:40px">{{ t.act }}</button>
@@ -1029,52 +1032,67 @@
   </section>
   </sc-if>
 
-  <!-- STUDENTS -->
+  <!-- PASSENGER LIBRARY (section key: Students) -->
   <sc-if value="{{ atStudents }}" hint-placeholder-val="{{ false }}">
   <section>
-    <h1 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em">Students</h1>
-    <p style="margin:9px 0 0;max-width:62ch;font-size:13px;line-height:1.6;color:#3D423C">Emergency contacts are not listed here. Revealing one is a sensitive action: it needs a reason and is written to the audit log.</p>
-    <div style="margin:16px 0 0;display:grid;gap:10px;max-width:720px">
-      <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" aria-label="Search students" placeholder="Search name, email, student ID or phone" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;min-height:48px" />
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-        <div role="group" aria-label="Filter students" style="display:flex;flex-wrap:wrap;gap:8px">
-          <sc-for list="{{ studentFilters }}" as="f" hint-placeholder-count="3">
-            <button type="button" onClick="{{ f.onPick }}" aria-pressed="{{ f.on }}" style="background:{{ f.bg }};color:{{ f.fg }};border:1px solid {{ f.bd }};padding:10px 13px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ f.label }} · {{ f.count }}</button>
-          </sc-for>
-        </div>
-        <span aria-live="polite" style="margin-left:auto;font-size:12px;color:#5F6560;font-variant-numeric:tabular-nums">{{ studentCountLabel }}</span>
+    <h1 style="margin:0;font-stretch:125%;font-weight:700;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em">Passenger library</h1>
+    <p style="margin:9px 0 0;max-width:62ch;font-size:13px;line-height:1.6;color:#3D423C">Everyone with an account, and when they travel. Emergency contacts stay hidden: revealing one needs a reason and is written to the audit log.</p>
+    <div style="margin:18px 0 0;display:grid;gap:12px">
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end" data-ops-layout>
+        <label style="display:block;font-size:13px;font-weight:600">Find a passenger
+          <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" placeholder="Name, email, student ID or phone" autocomplete="off" style="display:block;margin-top:6px;width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;font-weight:400;min-height:48px" />
+        </label>
+        <label style="display:block;font-size:13px;font-weight:600">Sort by
+          <select value="{{ studentSort }}" onChange="{{ onStudentSort }}" style="display:block;margin-top:6px;width:100%;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FFFFFF;font-size:14px;font-weight:400;min-height:48px">
+            <option value="name">Name, A to Z</option><option value="next">Next trip first</option><option value="trips">Most trips</option>
+          </select>
+        </label>
       </div>
+      <div role="group" aria-label="Show passengers" style="display:flex;flex-wrap:wrap;gap:8px">
+        <sc-for list="{{ studentFilters }}" as="f" hint-placeholder-count="5">
+          <button type="button" onClick="{{ f.onPick }}" aria-pressed="{{ f.on }}" style="background:{{ f.bg }};color:{{ f.fg }};border:1px solid {{ f.bd }};padding:10px 13px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">{{ f.label }} · {{ f.count }}</button>
+        </sc-for>
+      </div>
+      <span aria-live="polite" style="font-size:13px;color:#4A4F49;font-variant-numeric:tabular-nums">{{ studentCountLabel }}</span>
     </div>
     <sc-if value="{{ noStudentMatch }}" hint-placeholder-val="{{ false }}">
       <div style="margin:14px 0 0;padding:16px;background:#FFFFFF;border:1px dashed rgba(14,16,20,.25);font-size:13px;color:#3D423C;display:flex;flex-wrap:wrap;align-items:center;gap:10px">
-        <span>No student matches that search.</span>
-        <button type="button" onClick="{{ clearStudentQuery }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Clear search</button>
+        <span>No passenger matches this search and filter.</span>
+        <button type="button" onClick="{{ clearStudentQuery }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:11px 16px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px">Show everyone</button>
       </div>
     </sc-if>
-    <div data-m="wide" style="margin:14px 0 0;background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
-      <div style="min-width:820px" data-ops-table>
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 128px 84px 84px auto;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(14,16,20,.12);font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:#5F6560" data-ops-table-head>
-          <span>Student</span><span>Student ID</span><span>Phone</span><span>Bookings</span><span>Email</span><span>Action</span>
-        </div>
-        <sc-for list="{{ students }}" as="s" hint-placeholder-count="6">
-          <div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 128px 84px 84px auto;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px;font-variant-numeric:tabular-nums" data-ops-row>
-            <div style="min-width:0" data-cell-label="Student">
-              <div style="font-weight:600">{{ s.name }}</div>
-              <div style="margin-top:3px;font-size:12px;color:#5F6560;overflow:hidden;text-overflow:ellipsis">{{ s.email }}</div>
-            </div>
-            <span style="color:#3D423C" data-cell-label="Student ID">{{ s.studentId }}</span>
-            <span style="color:#3D423C" data-cell-label="Phone">{{ s.phone }}</span>
-            <span data-cell-label="Bookings">{{ s.bookings }}</span>
-            <span style="font-family:'Martian Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:{{ s.verifiedFg }}" data-cell-label="Email">{{ s.verified }}</span>
-            <span style="display:flex;justify-content:flex-end" data-cell-label="Action" data-ops-actions>
-              <sc-if value="{{ s.canReveal }}" hint-placeholder-val="{{ false }}">
-                <button type="button" onClick="{{ s.onReveal }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:9px 12px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:40px;white-space:nowrap">Emergency contact</button>
-              </sc-if>
-            </span>
+    <sc-for list="{{ studentGroups }}" as="g" hint-placeholder-count="2">
+      <div style="margin:18px 0 0">
+        <h2 style="margin:0 0 8px;font-size:15px;font-weight:700;color:#0E1014">{{ g.title }} <span style="font-weight:400;font-size:13px;color:#5F6560">{{ g.count }}</span></h2>
+        <div data-m="wide" style="background:#FFFFFF;border:1px solid rgba(14,16,20,.12)">
+          <div style="min-width:880px" data-ops-table>
+            <sc-for list="{{ g.people }}" as="s" hint-placeholder-count="4">
+              <div style="display:grid;grid-template-columns:minmax(200px,1.4fr) 116px 124px minmax(150px,1fr) 250px;gap:14px;align-items:center;padding:13px 16px;border-bottom:1px solid rgba(14,16,20,.08);font-size:13px;font-variant-numeric:tabular-nums" data-ops-row>
+                <div style="min-width:0">
+                  <div style="font-size:14px;font-weight:600;overflow-wrap:anywhere">{{ s.name }}</div>
+                  <div style="margin-top:3px;font-size:12px;font-weight:400;color:#5F6560;overflow-wrap:anywhere">{{ s.email }}</div>
+                  <sc-if value="{{ s.unverified }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4px;font-size:12px;font-weight:600;color:#8A5A0E">Email not verified</div></sc-if>
+                </div>
+                <span style="color:#3D423C" data-cell-label="Student ID">{{ s.studentId }}</span>
+                <span style="color:#3D423C" data-cell-label="Phone">{{ s.phone }}</span>
+                <span data-cell-label="Trips"><span style="display:block;font-weight:600">{{ s.travel }}</span><span style="display:block;margin-top:3px;font-size:12px;color:#5F6560">{{ s.trips }}</span></span>
+                <span style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end" data-ops-actions>
+                  <sc-if value="{{ s.canBookings }}" hint-placeholder-val="{{ true }}">
+                    <button type="button" onClick="{{ s.onBookings }}" aria-label="{{ s.bookingsLabel }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:9px 12px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px;white-space:nowrap">Bookings</button>
+                  </sc-if>
+                  <sc-if value="{{ s.canReveal }}" hint-placeholder-val="{{ false }}">
+                    <button type="button" onClick="{{ s.onReveal }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:9px 12px;border-radius:2px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:44px;white-space:nowrap">Emergency contact</button>
+                  </sc-if>
+                </span>
+              </div>
+            </sc-for>
           </div>
-        </sc-for>
+        </div>
       </div>
-    </div>
+    </sc-for>
+    <sc-if value="{{ moreStudents }}" hint-placeholder-val="{{ false }}">
+      <button type="button" onClick="{{ showMoreStudents }}" style="margin:16px 0 0;border:1px solid rgba(14,16,20,.2);background:#FFFFFF;padding:12px 18px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px">{{ moreStudents }}</button>
+    </sc-if>
   </section>
   </sc-if>
 
@@ -1389,6 +1407,30 @@ function matches(q, fields) {
   return fields.some(f => norm(f).indexOf(n) >= 0);
 }
 
+/* ---- passenger library: who, grouped the way staff look for them ---- */
+const PEOPLE_FILTER = {
+  all: () => true,
+  upcoming: s => Number(s.upcoming) > 0,
+  travelled: s => Number(s.past) > 0,
+  never: s => !Number(s.upcoming) && !Number(s.past),
+  unverified: s => !s.emailVerified,
+};
+const PEOPLE_FILTERS = [['all', 'Everyone'], ['upcoming', 'Travelling soon'], ['travelled', 'Travelled before'], ['never', 'No trips yet'], ['unverified', 'Email not verified']];
+const byName = (a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'en', { sensitivity: 'base' });
+function sortPeople(list, sort) {
+  const trips = s => Number(s.upcoming || 0) + Number(s.past || 0);
+  const next = s => s.nextTripAt ? new Date(s.nextTripAt).getTime() : Infinity;
+  return list.slice().sort((a, b) => (sort === 'trips' ? trips(b) - trips(a)
+    : sort === 'next' ? (next(a) === next(b) ? 0 : next(a) - next(b)) : 0) || byName(a, b));
+}
+/* A heading per letter, per travel day, or none for a ranking. */
+function peopleGroup(s, sort) {
+  if (sort === 'trips') return 'Most trips first';
+  if (sort === 'next') return s.nextTripAt ? dayLabel(s.nextTripAt) : 'No upcoming trip';
+  const c = String(s.name || '').trim().charAt(0).toUpperCase();
+  return c && c.toLowerCase() !== c ? c : '#';
+}
+
 /* Dashboard cards. "Live" means trips still selling or boarding, so the
    numbers move as students book even on a day with no departure. */
 function dashboardMetrics(dash) {
@@ -1401,13 +1443,30 @@ function dashboardMetrics(dash) {
       sub: next ? 'next ' + dayLabel(next.departureAt).toLowerCase() + ' ' + DLT.fmt.time(next.departureAt) : 'none open for booking' },
     { label: 'Seats sold', value: live.sold + '/' + live.sellable, subFg: grey,
       sub: live.sellable ? pct + '% full · ' + Math.max(0, live.sellable - live.sold) + ' left' : 'on live trips' },
-    { label: 'Booked revenue', value: DLT.fmt.money(live.revenue), subFg: grey, sub: 'on live trips, after refunds' },
+    { label: 'Booked revenue', value: DLT.fmt.money(live.revenue), subFg: grey,
+      sub: 'on live trips, after refunds' + (live.refundPending ? ' · ' + DLT.fmt.money(live.refundPending) + ' of this is being refunded' : '') },
     { label: 'Collected today', value: DLT.fmt.money(dash.collectedToday || 0), subFg: grey,
       sub: (dash.bookingsToday || 0) + ' booking' + (dash.bookingsToday === 1 ? '' : 's') + ' today'
         + (dash.refundedToday ? ' · ' + DLT.fmt.money(dash.refundedToday) + ' refunded' : '') },
     { label: 'Boarding', value: dash.boarded + '/' + dash.passengers, subFg: dash.tripsToday ? '#8A5A0E' : grey,
       sub: dash.tripsToday ? 'today\'s departures' : 'no departure today' },
   ];
+}
+
+/* The Trips total, and why it can be more than the Dashboard's: the Dashboard
+   drops a departure 6 hours after it leaves, Trips keeps it until it is closed. */
+function tripsTotals(trips, filter) {
+  if (!trips.length) return { tripsTotal: '', tripsTotalNote: '' };
+  const sum = (list, k) => list.reduce((n, t) => n + Number(t[k] || 0), 0);
+  const pending = sum(trips, 'refundPending');
+  const overdue = filter !== 'active' ? [] : trips.filter(t => t.status !== 'DRAFT' && new Date(t.departureAt).getTime() <= Date.now() - 6 * 3600000);
+  return {
+    tripsTotal: DLT.fmt.money(sum(trips, 'revenue')) + ' booked revenue',
+    tripsTotalNote: 'on ' + trips.length + ' trip' + (trips.length === 1 ? '' : 's') + ', after refunds.'
+      + (pending ? ' ' + DLT.fmt.money(pending) + ' of this is being refunded.' : '')
+      + (overdue.length ? ' Includes ' + DLT.fmt.money(sum(overdue, 'revenue')) + ' from ' + overdue.length + ' departed trip' + (overdue.length === 1 ? '' : 's')
+        + ' not marked completed, which the Dashboard no longer counts.' : ''),
+  };
 }
 
 /* The departure staff most likely mean right now: today's (India time)
@@ -1520,7 +1579,7 @@ class Component extends DCLogic {
     cancelTripId: null, cancelReason: '', template: null,
     repTripId: '', repFrom: '', repTo: '', preview: null,
     prompt: null, reasonValue: '', reasonChoice: '', reasonBusy: false,
-    studentQuery: '', studentFilter: 'all', tripFilter: 'active',
+    studentQuery: '', studentFilter: 'all', studentSort: 'name', studentLimit: 50, tripFilter: 'active',
     seatTripId: null, staffPick: '',
     blockedPick: null, assignQuery: '', assignCustomer: '', assignName: '', assignSid: '', assignPhone: '', assignRef: '', assignReason: '', assignPaid: false, assignBusy: false,
 
@@ -2065,7 +2124,7 @@ class Component extends DCLogic {
     }
 
     const nav = sections.map(([s]) => ({
-      label: s, on: section === s ? 'page' : 'false',
+      key: s, label: s === 'Students' ? 'Passengers' : s, on: section === s ? 'page' : 'false',
       bg: section === s ? '#1E2329' : 'transparent',
       fg: section === s ? '#F7F5F0' : '#C3C8BE',
       weight: section === s ? 600 : 500,
@@ -2217,13 +2276,17 @@ class Component extends DCLogic {
 
     /* ---------- students, feedback, requests ---------- */
     const allStudents = d.students || [];
-    const studentPool = allStudents.filter(s => st.studentFilter === 'unverified' ? !s.emailVerified
-      : st.studentFilter === 'booked' ? Number(s.bookings) > 0 : true);
+    const studentPool = allStudents.filter(PEOPLE_FILTER[st.studentFilter] || PEOPLE_FILTER.all);
     const studentMatches = studentPool.filter(s => matches(st.studentQuery, [s.name, s.email, s.studentId, s.phone]));
-    const students = studentMatches.map(s => ({
+    const students = sortPeople(studentMatches, st.studentSort).slice(0, st.studentLimit).map(s => ({
       name: s.name, email: s.email, studentId: s.studentId || '—', phone: s.phone || '—',
-      bookings: s.bookings, verified: s.emailVerified ? 'Verified' : 'Unverified',
-      verifiedFg: s.emailVerified ? '#0E4B34' : '#8A5A0E',
+      group: peopleGroup(s, st.studentSort), unverified: !s.emailVerified,
+      travel: s.nextTripAt ? 'Next: ' + dayLabel(s.nextTripAt) + ', ' + DLT.fmt.time(s.nextTripAt)
+        : s.lastTripAt ? 'Last: ' + DLT.fmt.date(s.lastTripAt) : 'No trips yet',
+      trips: [Number(s.upcoming) ? s.upcoming + ' upcoming' : '', Number(s.past) ? s.past + ' past' : ''].filter(Boolean).join(' · '),
+      canBookings: allow('booking.read') && Number(s.bookings) > 0,
+      bookingsLabel: 'Bookings for ' + s.name,
+      onBookings: () => { this.setState({ query: s.email, bookingId: null }); this._go('Bookings'); },
       canReveal: isSuper && s.emergencyContactAvailable,
       onReveal: () => this.ask('Reveal an emergency contact',
         'This is protected personal information. Your name, the reason and the time are written to the audit log.',
@@ -2234,6 +2297,13 @@ class Component extends DCLogic {
             : s.name + ' has no emergency contact on file.');
         }),
     }));
+    const studentGroups = [];
+    students.forEach(s => {
+      const last = studentGroups[studentGroups.length - 1];
+      if (last && last.title === s.group) last.people.push(s);
+      else studentGroups.push({ title: s.group, people: [s] });
+    });
+    studentGroups.forEach(g => { g.count = g.people.length + (g.people.length === 1 ? ' passenger' : ' passengers'); });
     const reviews = (d.reviews || []).map(r => ({
       stars: '★★★★★'.slice(0, r.rating) + '☆☆☆☆☆'.slice(0, 5 - r.rating),
       student: r.student, trip: r.trip || '—', feedback: r.feedback || '',
@@ -2366,7 +2436,7 @@ class Component extends DCLogic {
         : 'Operations, no financial overrides',
       signOut: () => { DLT.auth.signOut().then(() => { location.href = './DLT Account.dc.html'; }); },
       nav, isSuper, sectionName: section,
-      onSectionChange: e => { if (nav.some(n => n.label === e.target.value)) this._go(e.target.value); },
+      onSectionChange: e => { if (nav.some(n => n.key === e.target.value)) this._go(e.target.value); },
       toast: st.toast, clearToast: () => this.setState({ toast: null }),
       toastAccent: st.toastKind === 'bad' ? '#A33A22' : '#0E4B34',
       toastBg: st.toastKind === 'bad' ? '#FFF9F7' : '#EEF3EE',
@@ -2605,6 +2675,7 @@ class Component extends DCLogic {
             + (t.status === 'BOARDING' || t.status === 'DEPARTED' ? ' · ' + t.boarded + '/' + t.passengers + ' boarded' : '')
             + (t.waiting ? ' · ' + t.waiting + ' waiting' : ''),
           revenue: DLT.fmt.money(t.revenue),
+          refundPending: t.refundPending ? DLT.fmt.money(t.refundPending) + ' being refunded' : '',
           openLabel: 'Passengers for ' + when,
           onOpen: () => { this._patch({ manifest: null, boardingEvents: [] }); this.setState({ boardTripId: t.id, scan: null, choose: null, scanLog: [] }); this._go('Boarding'); },
         };
@@ -2654,6 +2725,7 @@ class Component extends DCLogic {
           await this._reloadTrips();
         } catch (e) { this.bad(e); }
       },
+      ...tripsTotals(tripsForFilter(allTrips, st.tripFilter), st.tripFilter),
       tripFilters: TRIP_FILTERS.map(([key, label]) => {
         const on = st.tripFilter === key;
         return { label, count: allTrips.filter(TRIP_FILTER_TEST[key]).length, on: on ? 'true' : 'false',
@@ -2676,6 +2748,7 @@ class Component extends DCLogic {
           vehicle: t.vehicle ? t.vehicle.name + ' · ' + t.vehicle.registration : '—',
           seats: t.booked + '/' + t.capacity,
           revenue: DLT.fmt.money(t.revenue),
+          refundPending: t.refundPending ? DLT.fmt.money(t.refundPending) + ' being refunded' : '',
           status: t.status.replace('_', ' ') + (t.needsCloseout ? ' · Needs closeout' : '') + (t.soldOut && t.status === 'OPEN' ? ' · full' : ''),
           statusFg: t.status === 'DRAFT' ? '#5F6560' : t.status === 'CANCELLED' ? '#8A2F1C'
             : t.soldOut ? '#8A5A0E' : '#0E4B34',
@@ -3090,19 +3163,21 @@ class Component extends DCLogic {
       wlRows, emptyWaitlist: !st.loading.Waitlist && wlRows.length === 0,
 
       /* students, feedback, requests */
-      students,
-      studentQuery: st.studentQuery,
-      onStudentQuery: e => this.setState({ studentQuery: e.target.value }),
-      clearStudentQuery: () => this.setState({ studentQuery: '', studentFilter: 'all' }),
-      studentFilters: [['all', 'All', allStudents.length],
-        ['unverified', 'Unverified', allStudents.filter(s => !s.emailVerified).length],
-        ['booked', 'Has bookings', allStudents.filter(s => Number(s.bookings) > 0).length]].map(([key, label, count]) => {
+      students, studentGroups,
+      studentQuery: st.studentQuery, studentSort: st.studentSort,
+      onStudentQuery: e => this.setState({ studentQuery: e.target.value, studentLimit: 50 }),
+      onStudentSort: e => this.setState({ studentSort: e.target.value, studentLimit: 50 }),
+      clearStudentQuery: () => this.setState({ studentQuery: '', studentFilter: 'all', studentLimit: 50 }),
+      moreStudents: studentMatches.length > students.length ? 'Show ' + Math.min(50, studentMatches.length - students.length) + ' more' : '',
+      showMoreStudents: () => this.setState({ studentLimit: st.studentLimit + 50 }),
+      studentFilters: PEOPLE_FILTERS.map(([key, label]) => {
+        const count = allStudents.filter(PEOPLE_FILTER[key]).length;
         const on = st.studentFilter === key;
         return { label, count, on: on ? 'true' : 'false', bg: on ? '#0E1014' : '#FFFFFF', fg: on ? '#F7F5F0' : '#0E1014',
-          bd: on ? '#0E1014' : 'rgba(14,16,20,.2)', onPick: () => this.setState({ studentFilter: key }) };
+          bd: on ? '#0E1014' : 'rgba(14,16,20,.2)', onPick: () => this.setState({ studentFilter: key, studentLimit: 50 }) };
       }),
       studentCountLabel: (st.studentQuery.trim() || st.studentFilter !== 'all')
-        ? 'Showing ' + studentMatches.length + ' of ' + allStudents.length : allStudents.length + ' students',
+        ? studentMatches.length + ' of ' + allStudents.length + ' passengers' : allStudents.length + ' passengers',
       noStudentMatch: !!d.students && allStudents.length > 0 && studentMatches.length === 0,
       reviews, noReviews: !st.loading.Feedback && reviews.length === 0,
       requests, noRequests: !st.loading.Requests && requests.length === 0,
