@@ -61,10 +61,10 @@
 <main style="padding:clamp(26px,5vh,54px) clamp(18px,4vw,44px) 80px">
 
 <sc-if value="{{ message }}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(14,75,52,.3);border-left:3px solid #0E4B34;background:#EEF3EE;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#25322B;animation:dltRise .25s ease">{{ message }}</div>
+  <div role="status" data-page-message tabindex="-1" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(14,75,52,.3);border-left:3px solid #0E4B34;background:#EEF3EE;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#25322B;animation:dltRise .25s ease">{{ message }}</div>
 </sc-if>
 <sc-if value="{{ error }}" hint-placeholder-val="{{ false }}">
-  <div role="alert" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(163,58,34,.32);border-left:3px solid #A33A22;background:#FFF9F7;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#8A2F1C;animation:dltRise .25s ease">{{ error }}</div>
+  <div role="alert" data-page-message tabindex="-1" style="max-width:920px;margin:0 auto 20px;border:1px solid rgba(163,58,34,.32);border-left:3px solid #A33A22;background:#FFF9F7;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#8A2F1C;animation:dltRise .25s ease">{{ error }}</div>
 </sc-if>
 
 <!-- SIGNED OUT: sign in / sign up / reset -->
@@ -89,6 +89,20 @@
           <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number</span>
           <input type="text" id="signup-student-id" name="studentId" value="{{ studentId }}" onChange="{{ onStudentId }}" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="25WU0101168" style="text-transform:uppercase;width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
         </label>
+        <label style="display:block">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Course</span>
+          <select id="signup-course" name="course" required value="{{ course }}" onChange="{{ onCourse }}" style="width:100%;box-sizing:border-box;min-height:44px;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px">
+            <option value="">Choose your course</option>
+            <sc-for list="{{ courseOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+          </select>
+        </label>
+        <label style="display:block">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Year of study</span>
+          <select id="signup-year" name="year" required value="{{ studyYear }}" onChange="{{ onStudyYear }}" disabled="{{ noCourse }}" style="width:100%;box-sizing:border-box;min-height:44px;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px">
+            <option value="">{{ yearPlaceholder }}</option>
+            <sc-for list="{{ yearOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+          </select>
+        </label>
       </sc-if>
       <label style="display:block">
         <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Email</span>
@@ -105,6 +119,18 @@
           <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reset code</span>
           <input type="text" id="auth-reset-token" name="resetToken" value="{{ resetToken }}" onChange="{{ onResetToken }}" placeholder="From the reset link" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px;font-variant-numeric:tabular-nums" />
         </label>
+      </sc-if>
+      <sc-if value="{{ isSignUp }}" hint-placeholder-val="{{ false }}">
+        <div style="grid-column:1 / -1;max-width:64ch">
+          <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
+            <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
+            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+          </label>
+          <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
+            <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
+            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
+          </label>
+        </div>
       </sc-if>
     </div>
 
@@ -139,9 +165,13 @@
     <a href="./DLT Dashboard.dc.html" style="display:flex;align-items:center;background:#0E1014;color:#F7F5F0;padding:13px 20px;border-radius:2px;font-size:13.5px;font-weight:600;min-height:44px;box-sizing:border-box">My trips</a>
   </div>
 
+  <sc-if value="{{ needsCourse }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="margin:20px 0 0;border:1px solid rgba(184,115,10,.4);border-left:3px solid #B8730A;background:#FFFDF6;padding:14px 16px;font-size:13.5px;line-height:1.6;color:#3D423C">Choose your course and year of study below, agree to the privacy notice, then save. We need these before your next booking.</div>
+  </sc-if>
+
   <section aria-labelledby="p1" style="margin:26px 0 0;border:1px solid rgba(14,16,20,.14);background:#FFFFFF;padding:clamp(20px,3vw,28px)">
     <h2 id="p1" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Your details</h2>
-    <p style="margin:8px 0 0;max-width:56ch;font-size:13px;line-height:1.6;color:#3D423C">Name, phone and emergency contact are yours to change. Your Roll Number is identity information — a change goes to operations for review rather than taking effect straight away.</p>
+    <p style="margin:8px 0 0;max-width:56ch;font-size:13px;line-height:1.6;color:#3D423C">Name, phone, course, year and emergency contact are yours to change. Your Roll Number is identity information — a change goes to operations for review rather than taking effect straight away.</p>
     <div data-mobile-form style="margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 16px">
       <label style="display:block">
         <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Full name</span>
@@ -159,6 +189,22 @@
         <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Roll Number (protected)</span>
         <input type="text" value="{{ fStudentId }}" onChange="{{ onFStudentId }}" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="25WU0101168" style="text-transform:uppercase;width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(184,115,10,.4);border-radius:2px;background:#FFFDF6;font-size:14px;font-variant-numeric:tabular-nums" />
       </label>
+      <sc-if value="{{ isStudent }}" hint-placeholder-val="{{ true }}">
+        <label style="display:block">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Course</span>
+          <select id="profile-course" name="course" required value="{{ fCourse }}" onChange="{{ onFCourse }}" style="width:100%;box-sizing:border-box;min-height:44px;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px">
+            <option value="">Choose your course</option>
+            <sc-for list="{{ courseOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+          </select>
+        </label>
+        <label style="display:block">
+          <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Year of study</span>
+          <select id="profile-year" name="year" required value="{{ fStudyYear }}" onChange="{{ onFStudyYear }}" disabled="{{ fNoCourse }}" style="width:100%;box-sizing:border-box;min-height:44px;padding:11px 12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px">
+            <option value="">{{ fYearPlaceholder }}</option>
+            <sc-for list="{{ fYearOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+          </select>
+        </label>
+      </sc-if>
     </div>
 
     <sc-if value="{{ showVerify }}" hint-placeholder-val="{{ false }}">
@@ -174,7 +220,7 @@
     </sc-if>
     <div style="margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(14,16,20,.12)">
       <div style="font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5F6560">Emergency contact</div>
-      <p style="margin:8px 0 0;max-width:56ch;font-size:12.5px;line-height:1.6;color:#4A4F49">Held for emergencies only. Boarding staff never see it, and any admin who views it must give a reason that is written to the audit log.</p>
+      <p style="margin:8px 0 0;max-width:56ch;font-size:12.5px;line-height:1.6;color:#4A4F49">Optional. Please ask this person before adding their details. Held for emergencies only. Boarding staff never see it, and any admin who views it must give a reason that is written to the audit log.</p>
       <div style="margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
         <label style="display:block">
           <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Name</span>
@@ -191,6 +237,20 @@
       </div>
     </div>
 
+    <sc-if value="{{ needsConsent }}" hint-placeholder-val="{{ false }}">
+      <div style="margin:18px 0 0">
+        <div style="grid-column:1 / -1;max-width:64ch">
+          <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
+            <input type="checkbox" name="consent" required checked="{{ consent }}" onChange="{{ onConsent }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
+            <span>I have read the <a href="./DLT Policies.dc.html#privacy" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">privacy notice<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> and agree to DLT using my name, email, phone, Roll Number, course, year and booking details to run my bookings, boarding, refunds and trip messages. I can withdraw this from my account at any time.</span>
+          </label>
+          <label style="display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;box-sizing:border-box;font-size:13px;line-height:1.6;color:#3D423C;cursor:pointer">
+            <input type="checkbox" name="adult" required checked="{{ adult }}" onChange="{{ onAdult }}" style="flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#0E4B34" />
+            <span>I am 18 or older. If you are under 18, your parent or guardian must <a href="https://wa.me/919441583932" target="_blank" rel="noopener" style="font-weight:600;text-decoration:underline">contact us on WhatsApp<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a> first.</span>
+          </label>
+        </div>
+      </div>
+    </sc-if>
     <div style="margin:22px 0 0;display:flex;flex-wrap:wrap;gap:10px">
       <button type="button" onClick="{{ saveProfile }}" style="background:#0E1014;color:#F7F5F0;border:0;padding:13px 20px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Save changes</button>
       <button type="button" onClick="{{ revert }}" style="border:1px solid rgba(14,16,20,.2);background:none;padding:12px 19px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Discard</button>
@@ -209,9 +269,15 @@
     </dl>
   </section>
 
+  <section aria-labelledby="privacy-h" style="margin:20px 0 0;border:1px solid rgba(14,16,20,.14);padding:clamp(20px,3vw,28px)">
+    <h2 id="privacy-h" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Your data and consent</h2>
+    <p style="margin:8px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">{{ consentLabel }} You can see, correct or download your data here, and withdraw your consent below. <a href="./DLT Policies.dc.html#rights" style="font-weight:600;text-decoration:underline">Your rights and how to complain</a></p>
+    <button type="button" onClick="{{ downloadData }}" style="margin:16px 0 0;border:1px solid rgba(14,16,20,.2);background:#FFFFFF;padding:12px 19px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Download my data</button>
+  </section>
+
   <section aria-labelledby="p3" style="margin:20px 0 0;border:1px solid rgba(163,58,34,.24);padding:clamp(20px,3vw,28px)">
-    <h2 id="p3" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Delete this account</h2>
-    <p style="margin:8px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">Deletion is a request, not an instant wipe. Operations review it, the account is deactivated, and personal information is removed where the law allows. Payment, booking and boarding records are kept because we are required to keep them.</p>
+    <h2 id="p3" style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em">Withdraw consent and delete this account</h2>
+    <p style="margin:8px 0 0;max-width:60ch;font-size:13px;line-height:1.6;color:#3D423C">We cannot run an account without your data, so withdrawing consent also asks us to delete it. Your consent ends straight away. Operations review it, the account is deactivated, and personal information is removed where the law allows. Payment, booking and boarding records are kept because we are required to keep them.</p>
     <sc-if value="{{ deletionPending }}" hint-placeholder-val="{{ false }}">
       <p role="status" style="margin:14px 0 0;font-size:13px;font-weight:600;color:#8A5A0E">A deletion request is already filed and waiting on review.</p>
     </sc-if>
@@ -220,7 +286,7 @@
         <span style="display:block;font-family:'Martian Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5F6560;margin-bottom:6px">Reason (optional)</span>
         <input type="text" value="{{ delReason }}" onChange="{{ onDelReason }}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:14px" />
       </label>
-      <button type="button" onClick="{{ requestDeletion }}" style="margin:16px 0 0;border:1px solid rgba(163,58,34,.4);color:#8A2F1C;background:none;padding:12px 19px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Request deletion</button>
+      <button type="button" onClick="{{ requestDeletion }}" style="margin:16px 0 0;border:1px solid rgba(163,58,34,.4);color:#8A2F1C;background:none;padding:12px 19px;border-radius:2px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:44px">Withdraw and request deletion</button>
     </sc-if>
   </section>
 </div>
@@ -251,8 +317,8 @@
 class Component extends DCLogic {
   state = {
     ready: false, offline: false, mode: 'signin', busy: false, error: null, message: null,
-    name: '', email: '', phone: '', studentId: '', password: '', resetToken: '',
-    fName: '', fPhone: '', fStudentId: '', ecName: '', ecPhone: '', ecRelation: '',
+    name: '', email: '', phone: '', studentId: '', course: '', studyYear: '', consent: false, adult: false, password: '', resetToken: '',
+    fName: '', fPhone: '', fStudentId: '', fCourse: '', fStudyYear: '', ecName: '', ecPhone: '', ecRelation: '',
     delReason: '',
     verificationCode: '', verificationBusy: false,
     /* server state, filled only by _load() */
@@ -285,12 +351,23 @@ class Component extends DCLogic {
     this.setState({ busy: false, error: e.message ? e.message : String(e) });
   }
 
+  /* Messages sit at the top of the page; the buttons are far below them. Focus
+     goes with the view, so keyboard and screen-reader users land there too. */
+  _showMessage() {
+    setTimeout(() => {
+      if (typeof document === 'undefined') return;
+      const el = document.querySelector('[data-page-message]');
+      if (el) { window.scrollTo(0, 0); el.focus({ preventScroll: true }); }
+    }, 80);
+  }
+
   _loadProfile() {
     const me = DLT.auth.current();
     if (!me) return;
     const ec = me.emergencyContact || {};
     this.setState({
       fName: me.name || '', fPhone: me.phone || '', fStudentId: me.studentId || '',
+      fCourse: me.course || '', fStudyYear: me.studyYear ? String(me.studyYear) : '',
       ecName: ec.name || '', ecPhone: ec.phone || '', ecRelation: ec.relation || '',
     });
   }
@@ -316,7 +393,8 @@ class Component extends DCLogic {
     try {
       if (st.mode === 'signup') {
         await DLT.auth.signUp({ name: st.name, email: st.email, password: st.password,
-          phone: st.phone, studentId: st.studentId || null });
+          phone: st.phone, studentId: st.studentId || null,
+          course: st.course, studyYear: Number(st.studyYear) || null, consent: st.consent, adult: st.adult });
         await DLT.auth.signIn(st.email, st.password);
         this.setState({ busy: false, password: '', message: 'Account created. Verify your email when you get a chance — booking works either way.' });
         this._afterSignIn(() => this._load());
@@ -336,7 +414,7 @@ class Component extends DCLogic {
         this._afterSignIn(() => this._load());
       }
     } catch (e) { this.setState({ busy: false, error: e.message || String(e) }); }
-    finally { this._submitInFlight = false; }
+    finally { this._submitInFlight = false; this._showMessage(); }
   };
 
   _afterSignIn(then) {
@@ -377,13 +455,29 @@ class Component extends DCLogic {
       const me = DLT.auth.current();
       const newId = st.fStudentId.trim().toUpperCase();
       const idRequestFiled = !!newId && newId !== (me.studentId || '').toUpperCase();
-      await DLT.auth.updateProfile({ name: st.fName, phone: st.fPhone, emergencyContact: ec });
+      await DLT.auth.updateProfile({ name: st.fName, phone: st.fPhone, emergencyContact: ec,
+        course: st.fCourse || null, studyYear: Number(st.fStudyYear) || null, consent: st.consent, adult: st.adult });
       if (idRequestFiled) await DLT.auth.requestStudentIdChange(newId, null);
       await this._load();
       this.setState({ busy: false, error: null, message: idRequestFiled
         ? 'Saved. Your Roll Number change has gone to operations for review — the old one stays active until they approve it.'
         : 'Saved.' });
     } catch (e) { this.fail(e); }
+    finally { this._showMessage(); }
+  };
+
+  /* The student's own copy of what the account holds. Boarding QR tokens are
+     left out: anyone holding the file could board with them. */
+  downloadData = () => {
+    const me = DLT.auth.current();
+    const bookings = this.state.data.bookings.map(b => ({ code: b.code, status: b.status, bookedAt: b.createdAt,
+      departure: b.trip && b.trip.departureAt, contactPhone: b.contactPhone, totalAmount: b.totalAmount,
+      passengers: (b.passengers || []).map(p => ({ name: p.name, rollNumber: p.studentId, phone: p.phone, seat: p.seatNumber, boarding: p.boardingStatus })),
+      refunds: (b.refunds || []).map(r => ({ status: r.status, amount: r.amount })) }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ account: me, bookings }, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'my-dlt-data.json' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   requestDeletion = async () => {
@@ -392,7 +486,7 @@ class Component extends DCLogic {
     try {
       await DLT.auth.requestDeletion(st.delReason || null);
       await this._load();
-      this.setState({ busy: false, message: 'Deletion request filed. Operations will review it; your bookings stay valid until they do.', error: null });
+      this.setState({ busy: false, message: 'Consent withdrawn and deletion request filed. Operations will review it; your existing bookings stay valid until they do.', error: null });
     } catch (e) { this.fail(e); }
   };
 
@@ -465,6 +559,13 @@ class Component extends DCLogic {
       onEmail: e => this.setState({ email: e.target.value }),
       onPhone: e => this.setState({ phone: e.target.value }),
       onStudentId: e => this.setState({ studentId: e.target.value }),
+      course: st.course, studyYear: st.studyYear, consent: st.consent, adult: st.adult,
+      onConsent: e => this.setState({ consent: e.target.checked }),
+      onAdult: e => this.setState({ adult: e.target.checked }),
+      courseOptions: DLT.courses.names(), yearOptions: DLT.courses.years(st.course), noCourse: !st.course,
+      yearPlaceholder: st.course ? 'Choose your year' : 'Choose a course first',
+      onCourse: e => this.setState({ course: e.target.value, studyYear: DLT.courses.keepYear(e.target.value, st.studyYear) }),
+      onStudyYear: e => this.setState({ studyYear: e.target.value }),
       onPassword: e => this.setState({ password: e.target.value }),
       onResetToken: e => this.setState({ resetToken: e.target.value }),
 
@@ -485,6 +586,15 @@ class Component extends DCLogic {
       onFName: e => this.setState({ fName: e.target.value }),
       onFPhone: e => this.setState({ fPhone: e.target.value }),
       onFStudentId: e => this.setState({ fStudentId: e.target.value }),
+      isStudent: !!me && me.role === 'STUDENT', needsCourse: DLT.courses.missing(me),
+      needsConsent: !!me && me.role === 'STUDENT' && me.consentAt === null,
+      consentLabel: me && me.consentAt ? 'You agreed to our privacy notice on ' + DLT.fmt.date(me.consentAt) + '.' : 'You have not agreed to our current privacy notice yet.',
+      downloadData: this.downloadData,
+      fCourse: st.fCourse, fStudyYear: st.fStudyYear,
+      fYearOptions: DLT.courses.years(st.fCourse), fNoCourse: !st.fCourse,
+      fYearPlaceholder: st.fCourse ? 'Choose your year' : 'Choose a course first',
+      onFCourse: e => this.setState({ fCourse: e.target.value, fStudyYear: DLT.courses.keepYear(e.target.value, st.fStudyYear) }),
+      onFStudyYear: e => this.setState({ fStudyYear: e.target.value }),
       ecName: st.ecName, ecPhone: st.ecPhone, ecRelation: st.ecRelation,
       onEcName: e => this.setState({ ecName: e.target.value }),
       onEcPhone: e => this.setState({ ecPhone: e.target.value }),

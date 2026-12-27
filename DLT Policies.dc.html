@@ -80,7 +80,7 @@
     <sc-for list="{{ sections }}" as="s" hint-placeholder-count="7">
       <section id="{{ s.id }}" style="scroll-margin-top:24px;margin:38px 0 0">
         <div style="font-family:'Martian Mono',monospace;font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:#5F6560">{{ s.kicker }}</div>
-        <h2 style="margin:9px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(22px,2.4vw,29px);line-height:1.07;letter-spacing:-.018em">{{ s.title }}</h2>
+        <h2 tabindex="-1" style="margin:9px 0 0;font-stretch:125%;font-weight:700;font-size:clamp(22px,2.4vw,29px);line-height:1.07;letter-spacing:-.018em">{{ s.title }}</h2>
         <div style="margin:16px 0 0;display:flex;flex-direction:column;gap:13px;max-width:74ch">
           <sc-for list="{{ s.paras }}" as="p" hint-placeholder-count="3">
             <p style="margin:0;font-size:13.5px;line-height:1.7;color:#3D423C">{{ p }}</p>
@@ -157,27 +157,77 @@ const SECTIONS = [
   ], [], null],
 
   ['privacy', 'Privacy', 'Privacy notice', [
-    'We collect what a booking needs and little else: your name, email, phone, student ID and university, the passenger details on each booking, and the records of payments, refunds and boarding.',
+    'This notice explains what personal data DLT Services collects, why, and what you can do about it. It is written for India\u2019s Digital Personal Data Protection Act, 2023 (DPDP Act). DLT Services decides how this data is used and is responsible for it.',
+    'We ask for your consent when you create an account, with a box you tick yourself, and we record when you agreed and to which version. We do not sell your data, show adverts or track you across other sites.',
     'Your boarding QR contains a random token, not your personal information. Someone who photographs your pass learns nothing about you from the code itself.',
-    'Access follows the job. Boarding staff see the manifest they need to board a coach and are not shown passenger phone numbers. Emergency contacts are not listed to staff at all, and any admin who views one must give a reason that is recorded against their name.',
-    'Sensitive actions are written to an audit trail that cannot be edited or deleted, including who did them and why.',
+    'Access follows the job. Boarding staff see the manifest they need to board a coach. Emergency contacts are not listed to staff, and any admin who views one must give a reason that is recorded against their name. Sensitive actions are written to an audit trail that cannot be edited.',
   ], [
-    'You can change your own name, phone and emergency contact at any time from your account.',
-    'A Roll Number change is reviewed by operations before it takes effect, because bookings and boarding checks depend on it.',
-    'You can request account deletion. The account is deactivated and personal information is removed or anonymised within 30 days where the law allows; payment, booking and boarding records are retained for the periods listed below.',
+    'Name, email, phone and password: to create your account, sign you in and contact you about your trips. Passwords are stored only as a hash.',
+    'Roll Number, university, course and year of study: to check you are a student, match you to your pass at the door and understand who uses the service.',
+    'Passenger names, Roll Numbers and phone numbers: to issue passes, board the coach and handle cancellations. If you book for someone else, you must have their agreement to share their details.',
+    'Emergency contact (optional): used only in an emergency. Ask the person before you add them.',
+    'Payment, refund and boarding records: to take payment, return money and keep the accounts the law requires. Card and UPI details go to the payment provider, not to us.',
+    'Poll answers and notify-me emails (optional): to plan bus times and tell you when bookings open.',
+    'Technical data such as IP address and sign-in records: to keep accounts secure and stop abuse. We use only the cookies needed to keep you signed in, hold your seats and count one poll vote each.',
   ], null],
+
+  ['sharing', 'Sharing', 'Who we share data with', [
+    'We share only what each provider needs to do its job for us, and with authorities where the law requires it.',
+  ], [
+    'Razorpay, to take payments and make refunds.',
+    'Our hosting and email providers, to run the website and send account and trip messages.',
+    'WhatsApp, only when you choose to message us there.',
+    'Google Fonts and a public code library host (unpkg), which receive your IP address when your browser loads fonts and scripts from them.',
+    'Some of these providers may process data outside India, as the law allows.',
+  ], null],
+
+  ['rights', 'Your rights', 'Your rights and consent', [
+    'Withdrawing consent is done from your account, under \u201cWithdraw consent and delete this account\u201d. It takes effect straight away for new bookings. It does not undo what was done before, and we keep the records the law requires.',
+    'For anything you cannot do in your account, message us on WhatsApp at +91 94415 83932. We may ask you to prove who you are. We answer requests and complaints as soon as we can, and within 90 days at most.',
+    'If you are not satisfied with our answer, you can complain to the Data Protection Board of India.',
+  ], [
+    'See and download the data in your account, and ask who it has been shared with.',
+    'Correct or complete it. Name, phone, course, year and emergency contact change immediately; a Roll Number change is reviewed by operations first.',
+    'Ask us to erase it, except records we must keep by law.',
+    'Withdraw your consent at any time.',
+    'Name someone to use these rights for you if you die or cannot act for yourself. Message us to do this.',
+  ], null],
+
+  ['children', 'Under 18', 'Students under 18', [
+    'The DPDP Act treats anyone under 18 as a child. You must be 18 or older to create an account yourself.',
+    'If you are under 18, please do not sign up. Ask a parent or guardian to message us on WhatsApp first, so we can take their consent. We do not track children or show them targeted adverts.',
+  ], [], null],
 
   ['data', 'Data', 'What we keep and for how long', [
     'Operational trip, booking, passenger and boarding records are kept for 7 years from the journey date so a completed journey, refund or dispute can be reconstructed.',
     'Payment, refund and audit records are kept for 8 financial years, or longer if a dispute, investigation or law requires it. They are marked cancelled, archived or anonymised rather than deleted.',
-    'Notification requests are kept for 12 months unless you ask us to remove them earlier. Account profile data is kept while the account is active, then deactivated immediately and removed or anonymised within 30 days except for records tied to bookings, payments, refunds, boarding or audit.',
+    'Notification requests are kept for 12 months unless you ask us to remove them earlier. Account profile data is kept while the account is active. After a deletion request is approved the account is deactivated and its personal details are removed or anonymised within 30 days, except for records tied to bookings, payments, refunds, boarding or audit, and the record of your consent.',
+    'We protect data with encrypted connections, hashed passwords, limited staff access and an audit trail. If a breach affects your personal data, we will tell you and the Data Protection Board without delay: what happened, what it could mean for you and what to do.',
   ], [], null],
 ];
 
 class Component extends DCLogic {
+  /* The sections are drawn after the page loads, too late for the browser's own
+     jump to #privacy, which the consent boxes link to. */
+  componentDidMount() {
+    if (!location.hash) return;
+    const go = () => {
+      const el = document.getElementById(location.hash.slice(1));
+      const h = el && el.querySelector('h2');
+      if (!h) return;
+      el.scrollIntoView();
+      h.focus({ preventScroll: true });
+    };
+    /* Once, after the fonts settle the layout, and never after the reader moves. */
+    let moved = false;
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(e => addEventListener(e, () => { moved = true; }, { once: true, passive: true }));
+    const settled = document.fonts ? document.fonts.ready : Promise.resolve();
+    Promise.race([settled, new Promise(r => setTimeout(r, 1500))]).then(() => setTimeout(() => { if (!moved) go(); }, 50));
+  }
+
   renderVals() {
     return {
-      updated: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      updated: '27 December 2026',
       toc: SECTIONS.map(([id, kicker, title]) => ({ href: '#' + id, label: title })),
       sections: SECTIONS.map(([id, kicker, title, paras, list, open]) => ({
         id, kicker, title, paras,

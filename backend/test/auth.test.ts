@@ -24,7 +24,9 @@ import { outbox } from '../src/integrations/email/index.ts';   // test transport
 import { resetTables } from './_reset.ts';
 
 const STUDENT = { name: 'Aarav Menon', email: 'aarav@woxsen.edu.in',
-  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0104118' };
+  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0104118',
+  course: 'B.Tech (CSE)', studyYear: 2, consent: true, adult: true };
+const STUDY = { course: STUDENT.course, studyYear: STUDENT.studyYear };
 
 async function truncateAll() {
   /* routes/vehicles/trips/trip_seats too: a prior test file leaves a vehicle
@@ -85,6 +87,14 @@ describe('authentication', () => {
       await rejectsWith(auth.signUp({ ...STUDENT, email: 'not-an-email' }, {}), 'VALIDATION', /valid email/);
       await rejectsWith(auth.signUp({ ...STUDENT, password: 'short' }, {}), 'VALIDATION', /8 characters/);
       await rejectsWith(auth.signUp({ ...STUDENT, phone: '1234567890' }, {}), 'VALIDATION', /mobile/);
+    });
+
+    test('sign-up needs a course and a year that course has', async () => {
+      const u = await auth.signUp(STUDENT, {});
+      assert.deepEqual([u.course, u.studyYear], ['B.Tech (CSE)', 2]);
+      const next = { ...STUDENT, email: 'diya@woxsen.edu.in', studentId: '25WU0104119' };
+      await rejectsWith(auth.signUp({ ...next, course: undefined }, {}), 'VALIDATION', /course/);
+      await rejectsWith(auth.signUp({ ...next, studyYear: 5 }, {}), 'VALIDATION', /year/);
     });
 
     test('F-15 · signup issues a verification the student can actually use', async () => {
@@ -415,7 +425,7 @@ describe('authentication', () => {
 
     test('updates name and phone immediately, no review needed', async () => {
       const u = await auth.updateProfile(userId,
-        { name: 'Aarav K Menon', phone: '9876500000', emergencyContact: null },
+        { name: 'Aarav K Menon', phone: '9876500000', emergencyContact: null, ...STUDY },
         { userId });
       assert.equal(u.name, 'Aarav K Menon');
       assert.equal(u.phone, '9876500000');
@@ -424,26 +434,63 @@ describe('authentication', () => {
     test('sets and clears the emergency contact, relation included (mismatch fix, migration 015)', async () => {
       const withEc = await auth.updateProfile(userId,
         { name: STUDENT.name, phone: STUDENT.phone,
-          emergencyContact: { name: 'Lakshmi Menon', phone: '9840012233', relation: 'Mother' } },
+          emergencyContact: { name: 'Lakshmi Menon', phone: '9840012233', relation: 'Mother' }, ...STUDY },
         { userId });
       assert.deepEqual(withEc.emergencyContact, { name: 'Lakshmi Menon', phone: '9840012233', relation: 'Mother' });
 
       const cleared = await auth.updateProfile(userId,
-        { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null }, { userId });
+        { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null, ...STUDY }, { userId });
       assert.equal(cleared.emergencyContact, null);
     });
 
     test('never touches studentId — that is requestStudentIdChange\'s job, not this one', async () => {
       const u = await auth.updateProfile(userId,
-        { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null }, { userId });
+        { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null, ...STUDY }, { userId });
       assert.equal(u.studentId, '25WU0104118', 'updateProfile must be a no-op on the protected field');
     });
 
     test('validates the same rules signup does', async () => {
       await rejectsWith(auth.updateProfile(userId,
-        { name: 'Al', phone: STUDENT.phone, emergencyContact: null }, { userId }), 'VALIDATION', /full name/);
+        { name: 'Al', phone: STUDENT.phone, emergencyContact: null, ...STUDY }, { userId }), 'VALIDATION', /full name/);
       await rejectsWith(auth.updateProfile(userId,
-        { name: STUDENT.name, phone: '123', emergencyContact: null }, { userId }), 'VALIDATION', /mobile/);
+        { name: STUDENT.name, phone: '123', emergencyContact: null, ...STUDY }, { userId }), 'VALIDATION', /mobile/);
+    });
+
+    test('course and year: chosen from the list, required, and changed immediately', async () => {
+      const base = { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null };
+      const save = (course: any, studyYear: any) => auth.updateProfile(userId, { ...base, course, studyYear }, { userId });
+      const u = await save('B.Arch', 5);
+      assert.deepEqual([u.course, u.studyYear], ['B.Arch', 5]);
+      await rejectsWith(save(null, 1), 'VALIDATION', /course/);
+      await rejectsWith(save('Astrology', 1), 'VALIDATION', /course/);
+      await rejectsWith(save('B.Arch', null), 'VALIDATION', /year/);
+      await rejectsWith(save('MBA (General)', 3), 'VALIDATION', /year/);
+      const { rows: [p] } = await query('SELECT course, study_year FROM student_profiles WHERE user_id=$1', [userId]);
+      assert.deepEqual(p, { course: 'B.Arch', study_year: 5 }, 'a refused save changes nothing');
+    });
+
+    test('consent: recorded at sign-up, withdrawn by a deletion request, asked for again on the next save', async () => {
+      const rows = async () => (await query('SELECT notice_version, withdrawn_at FROM privacy_consents WHERE user_id=$1 ORDER BY given_at', [userId])).rows;
+      assert.deepEqual(await rows(), [{ notice_version: auth.PRIVACY_NOTICE_VERSION, withdrawn_at: null }]);
+      const other = { ...STUDENT, email: 'diya@woxsen.edu.in', studentId: '25WU0104119' };
+      await rejectsWith(auth.signUp({ ...other, consent: false }, {}), 'VALIDATION', /privacy notice/);
+      await rejectsWith(auth.signUp({ ...other, adult: undefined }, {}), 'VALIDATION', /18 or older/);
+
+      await auth.requestAccountDeletion(userId, null, { userId });
+      assert.ok((await rows())[0].withdrawn_at);
+      assert.equal((await auth.currentUser(userId))!.consentAt, null);
+      const save = (extra: object) => auth.updateProfile(userId,
+        { name: STUDENT.name, phone: STUDENT.phone, emergencyContact: null, ...STUDY, ...extra }, { userId });
+      await rejectsWith(save({}), 'VALIDATION', /privacy notice/);
+      assert.ok((await save({ consent: true, adult: true })).consentAt);
+      await save({});
+      assert.equal((await rows()).length, 2, 'an ordinary save does not add another consent');
+    });
+
+    test('staff save their details without a course', async () => {
+      await query("UPDATE users SET role='OPS_ADMIN' WHERE id=$1", [userId]);
+      const u = await auth.updateProfile(userId, { name: 'Ops Person', phone: STUDENT.phone, emergencyContact: null }, { userId });
+      assert.equal(u.name, 'Ops Person');
     });
   });
 

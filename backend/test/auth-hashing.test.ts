@@ -12,7 +12,7 @@ import { resetTables } from './_reset.ts';
 after(close);
 beforeEach(async () => { await resetTables(pool, 'users, audit_logs'); });
 
-const input = { name: 'Hash Student', email: 'hash-student@example.invalid', password: 'hash-test-password', phone: '9876543210' };
+const input = { name: 'Hash Student', email: 'hash-student@example.invalid', password: 'hash-test-password', phone: '9876543210', course: 'BCA', studyYear: 1, consent: true, adult: true };
 
 test('a duplicate sign-up is refused without hashing the password', async t => {
   await auth.signUp(input, { ip: '198.51.100.81' });

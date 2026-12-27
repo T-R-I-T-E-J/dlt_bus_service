@@ -1106,7 +1106,7 @@
     <div style="margin:18px 0 0;display:grid;gap:12px">
       <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end" data-ops-layout>
         <label style="display:block;font-size:13px;font-weight:600">Find a passenger
-          <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" placeholder="Name, email, Roll Number or phone" autocomplete="off" style="display:block;margin-top:6px;width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;font-weight:400;min-height:48px" />
+          <input type="search" value="{{ studentQuery }}" onChange="{{ onStudentQuery }}" placeholder="Name, email, Roll Number, course or phone" autocomplete="off" style="display:block;margin-top:6px;width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FCFBF8;font-size:16px;font-weight:400;min-height:48px" />
         </label>
         <label style="display:block;font-size:13px;font-weight:600">Sort by
           <select value="{{ studentSort }}" onChange="{{ onStudentSort }}" style="display:block;margin-top:6px;width:100%;padding:12px 13px;border:1px solid rgba(14,16,20,.2);border-radius:2px;background:#FFFFFF;font-size:14px;font-weight:400;min-height:48px">
@@ -1137,6 +1137,7 @@
                 <div style="min-width:0">
                   <div style="font-size:14px;font-weight:600;overflow-wrap:anywhere">{{ s.name }}</div>
                   <div style="margin-top:3px;font-size:12px;font-weight:400;color:#5F6560;overflow-wrap:anywhere">{{ s.email }}</div>
+                  <div style="margin-top:3px;font-size:12px;color:#3D423C">{{ s.study }}</div>
                   <sc-if value="{{ s.unverified }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4px;font-size:12px;font-weight:600;color:#8A5A0E">Email not verified</div></sc-if>
                 </div>
                 <span style="color:#3D423C" data-cell-label="Roll Number">{{ s.studentId }}</span>
@@ -2422,9 +2423,10 @@ class Component extends DCLogic {
     /* ---------- students, feedback, requests ---------- */
     const allStudents = d.students || [];
     const studentPool = allStudents.filter(PEOPLE_FILTER[st.studentFilter] || PEOPLE_FILTER.all);
-    const studentMatches = studentPool.filter(s => matches(st.studentQuery, [s.name, s.email, s.studentId, s.phone]));
+    const studentMatches = studentPool.filter(s => matches(st.studentQuery, [s.name, s.email, s.studentId, s.phone, s.course]));
     const students = sortPeople(studentMatches, st.studentSort).slice(0, st.studentLimit).map(s => ({
       name: s.name, email: s.email, studentId: s.studentId || '—', phone: s.phone || '—',
+      study: s.course ? s.course + (s.studyYear ? ' · ' + DLT.courses.yearLabel(s.studyYear) : '') : 'Course not given yet',
       group: peopleGroup(s, st.studentSort), unverified: !s.emailVerified,
       travel: s.nextTripAt ? 'Next: ' + dayLabel(s.nextTripAt) + ', ' + DLT.fmt.time(s.nextTripAt)
         : s.lastTripAt ? 'Last: ' + DLT.fmt.date(s.lastTripAt) : 'No trips yet',

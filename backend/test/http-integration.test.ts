@@ -96,7 +96,7 @@ async function truncateAll() {
 }
 
 const STUDENT = { name: 'Http Test', email: 'http-test@woxsen.edu.in',
-  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0100001' };
+  password: 'correct-horse-battery', phone: '9876543210', studentId: '25WU0100001', course: 'BCA', studyYear: 1, consent: true, adult: true };
 
 async function seedTrip() {
   const r = (await q(`INSERT INTO routes (code,origin,destination,duration_min)

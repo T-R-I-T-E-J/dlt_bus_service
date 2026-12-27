@@ -20,6 +20,7 @@ import { tx, query } from '../db/index.ts';
 import { audit } from './audit.ts';
 import { AppError } from './errors.ts';
 import { rollNumber, ROLL_NUMBER_HELP } from './roll-number.ts';
+import { courseAndYear } from './courses.ts';
 import { sendEmail } from '../integrations/email/index.ts';
 import { withPasswordWork } from './password-work.ts';
 import { MAX_SEATS_PER_BOOKING } from './seats.ts';
@@ -77,8 +78,24 @@ function constantTimeEquals(a: string, b: string): boolean {
 export interface PublicUser {
   id: string; email: string; name: string; role: string; phone: string | null;
   studentId: string | null; university: string | null; status: string;
+  course: string | null; studyYear: number | null; consentAt: string | null;
   emailVerified: boolean; createdAt: string;
   emergencyContact: { name: string; phone: string; relation: string | null } | null;
+}
+
+/* The wording students agree to (DLT Policies, #privacy). Change this date when
+ * the notice changes in substance and every student is asked again. */
+export const PRIVACY_NOTICE_VERSION = '2026-12-27';
+
+interface ConsentInput { consent?: boolean | null; adult?: boolean | null }
+function requireConsent(i: ConsentInput) {
+  if (i.consent !== true) throw new AppError('VALIDATION', 'Please read and agree to the privacy notice');
+  if (i.adult !== true)
+    throw new AppError('VALIDATION', 'Please confirm you are 18 or older. If you are under 18, a parent or guardian must contact us first');
+}
+async function recordConsent(c: PoolClient, userId: string, ip?: string) {
+  await c.query('INSERT INTO privacy_consents (user_id, notice_version) VALUES ($1,$2)', [userId, PRIVACY_NOTICE_VERSION]);
+  await audit(c, { actorId: userId, ip }, 'privacy.consent_given', 'user', userId, null, PRIVACY_NOTICE_VERSION, null);
 }
 
 /* The exact shape dlt-store.js's publicUser() returned, so the client contract
@@ -89,6 +106,9 @@ const PUBLIC_USER_SQL = `
          (u.email_verified_at IS NOT NULL) AS "emailVerified",
          u.created_at AS "createdAt",
          sp.student_id AS "studentId", sp.university,
+         sp.course, sp.study_year AS "studyYear",
+         (SELECT max(pc.given_at) FROM privacy_consents pc WHERE pc.user_id = u.id
+             AND pc.withdrawn_at IS NULL AND pc.notice_version = '${PRIVACY_NOTICE_VERSION}') AS "consentAt",
          CASE WHEN sp.emergency_contact_name IS NULL THEN NULL
               ELSE json_build_object('name', sp.emergency_contact_name,
                                      'phone', sp.emergency_contact_phone,
@@ -119,9 +139,10 @@ function isUniqueViolation(e: unknown, constraint: string): boolean {
   return dbError.code === '23505' && dbError.constraint === constraint;
 }
 
-export interface SignupInput {
+export interface SignupInput extends ConsentInput {
   name: string; email: string; password: string; phone: string;
   studentId?: string | null;
+  course?: string | null; studyYear?: number | null;
 }
 
 /* ---------------------------------------------------------------- signup */
@@ -131,6 +152,8 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
   const email = input.email.trim().toLowerCase();
   const studentId = input.studentId?.trim() ? rollNumber(input.studentId) : null;
   if (input.studentId?.trim() && !studentId) throw new AppError('VALIDATION', ROLL_NUMBER_HELP);
+  const study = courseAndYear(input.course, input.studyYear);
+  requireConsent(input);
   /* Refuse a taken email or student ID BEFORE the expensive Argon2 work, so a
    * flood of duplicate sign-ups costs a cheap indexed read each. The checks are
    * repeated inside the transaction (and backed by unique constraints), which
@@ -158,14 +181,16 @@ export async function signUp(input: SignupInput, ctx: { ip?: string }): Promise<
     );
     try {
       await c.query(
-        'INSERT INTO student_profiles (user_id, student_id) VALUES ($1,$2)',
-        [u.id, studentId]
+        'INSERT INTO student_profiles (user_id, student_id, course, study_year) VALUES ($1,$2,$3,$4)',
+        [u.id, studentId, study.course, study.studyYear]
       );
     } catch (e) {
       if (isUniqueViolation(e, 'student_profiles_student_id_key'))
         throw new AppError('CONFLICT', 'That Roll Number is already attached to an account');
       throw e;
     }
+
+    await recordConsent(c, u.id, ctx.ip);
 
     /* F-15: verification is reachable. The prototype generated a token and then
      * offered no route to it, so an account read "not verified" forever. */
@@ -435,14 +460,15 @@ export async function changePassword(
 
 /* ---------------------------------------------------------------- profile
  *
- * Name, phone and emergency contact are the student's to change immediately —
+ * Name, phone, course, year and emergency contact are the student's to change immediately —
  * Account's own copy says so ("Name, phone and emergency contact are yours to
  * change"). A student ID is identity information; it goes through a request
  * instead (§ requests below), which is why updateProfile never writes it.
  */
 
-export interface ProfileUpdate {
+export interface ProfileUpdate extends ConsentInput {
   name: string; phone: string;
+  course?: string | null; studyYear?: number | null;
   emergencyContact: { name: string; phone: string; relation?: string | null } | null;
 }
 
@@ -462,18 +488,27 @@ function validateProfile(i: ProfileUpdate) {
 export async function updateProfile(userId: string, input: ProfileUpdate, actor: { userId: string }): Promise<PublicUser> {
   validateProfile(input);
   return tx(async (c) => {
-    await c.query(
-      'UPDATE users SET name=$2, phone=$3, updated_at=now() WHERE id=$1',
+    const { rows: [u] } = await c.query(
+      'UPDATE users SET name=$2, phone=$3, updated_at=now() WHERE id=$1 RETURNING role',
       [userId, input.name.trim(), input.phone.replace(/\s/g, '')]
     );
+    /* Staff use the same form and have no course. */
+    const study = u?.role === 'STUDENT' ? courseAndYear(input.course, input.studyYear) : null;
+    /* Accounts older than the notice, or whose consent was withdrawn, agree here. */
+    if (study && !(await publicUser(c, userId)).consentAt) {
+      requireConsent(input);
+      await recordConsent(c, userId);
+    }
     await c.query(
       `UPDATE student_profiles
           SET emergency_contact_name = $2, emergency_contact_phone = $3,
-              emergency_contact_relation = $4, updated_at = now()
+              emergency_contact_relation = $4,
+              course = COALESCE($5, course), study_year = COALESCE($6, study_year), updated_at = now()
         WHERE user_id = $1`,
       [userId, input.emergencyContact ? input.emergencyContact.name.trim() : null,
        input.emergencyContact ? input.emergencyContact.phone.replace(/\s/g, '') : null,
-       input.emergencyContact ? (input.emergencyContact.relation || null) : null]
+       input.emergencyContact ? (input.emergencyContact.relation || null) : null,
+       study?.course ?? null, study?.studyYear ?? null]
     );
     await audit(c, actor, 'auth.profile_updated', 'user', userId, null, null, null);
     return publicUser(c, userId);
@@ -531,6 +566,8 @@ export async function requestAccountDeletion(
         throw new AppError('CONFLICT', 'A deletion request is already filed and waiting on review');
       throw e;
     }
+    /* Asking for deletion withdraws consent, at once and in the same step. */
+    await c.query('UPDATE privacy_consents SET withdrawn_at = now() WHERE user_id = $1 AND withdrawn_at IS NULL', [userId]);
     await audit(c, actor, 'request.filed', 'notification_request', userId, null, 'ACCOUNT_DELETION', reason || null);
     return { requested: true as const };
   });

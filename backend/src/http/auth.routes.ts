@@ -82,6 +82,10 @@ const SignupBody = z.object({
   password: z.string().min(8).max(200),
   phone: z.string().min(10).max(15),
   studentId: z.string().max(32).nullish(),
+  course: z.string().max(80).nullish(),
+  studyYear: z.number().int().nullish(),
+  consent: z.boolean().nullish(),
+  adult: z.boolean().nullish(),
 });
 const LoginBody = z.object({ email: z.string().max(254), password: z.string().max(200) });
 const CodeBody = z.object({ code: z.string().min(4).max(64) });
@@ -91,6 +95,10 @@ const ChangeBody = z.object({ currentPassword: z.string().max(200), password: z.
 const ProfileBody = z.object({
   name: z.string().min(3).max(120),
   phone: z.string().min(10).max(15),
+  course: z.string().max(80).nullish(),
+  studyYear: z.number().int().nullish(),
+  consent: z.boolean().nullish(),
+  adult: z.boolean().nullish(),
   emergencyContact: z.object({ name: z.string().max(120), phone: z.string().max(15), relation: z.string().max(60).nullish() }).nullable(),
 });
 const StudentIdChangeBody = z.object({ studentId: z.string().min(1).max(32), reason: z.string().max(500).nullish() });

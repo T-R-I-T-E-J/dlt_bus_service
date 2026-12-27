@@ -61,7 +61,7 @@ function browser(ip: string) {
 }
 
 const student = (n: number) => ({ name: `Adopt Student ${n}`, email: `adopt-${n}@example.invalid`,
-  password: 'adopt-test-password', phone: '987654321' + n });
+  password: 'adopt-test-password', phone: '987654321' + n, course: 'BCA', studyYear: 1, consent: true, adult: true });
 
 test('signing up mid-booking keeps the seats, and verifying moves them to the account', async () => {
   const id = await trip();
